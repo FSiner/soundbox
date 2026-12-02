@@ -19,7 +19,7 @@
 - android/ 의 앱이 같은 Go 엔진(휴대폰용, libsoundbox.so)을 앱 안에서 띄우고 WebView 로 같은 화면을 연다. 화면은 lib.android 로 PC 전용 기능(폴더 열기·휴대폰 연결·작은 창·알람·유튜브 로그인·단축키)을 숨긴다.
 - 받기 도구는 youtubedl-android(파이썬·yt-dlp·ffmpeg·QuickJS)가 앱에 들어 있어 따로 받지 않는다. 노래는 휴대폰 음악 > 사운드박스 폴더(처음 정한 곳을 계속 씀), 정리 정보는 앱 안.
 - 유튜브 앱 「공유」 → 사운드박스로 받기 창. 재생은 화면의 소리를 알림·잠금화면 조작과 이어 화면이 꺼져도 계속된다.
-- 설치 파일은 GitHub Actions(.github/workflows/android.yml)가 만들어 Releases 에 Soundbox.apk 로 올린다. 서명 열쇠는 저장소 비밀 값에만 있다. 여기서는 APK 를 만들 수 없고, 실제 휴대폰 동작도 아직 시험하지 못했다.
+- 설치 파일은 GitHub Actions(.github/workflows/android.yml)가 만들어 공개 저장소 FSiner/soundbox 의 Releases 에 Soundbox.apk 로 올린다(사용자가 공개로 바꿈). 서명 열쇠는 저장소 비밀 값에만 있다. 여기서는 APK 를 만들 수 없고, 실제 휴대폰 동작도 아직 시험하지 못했다.
 - 앱 이름은 지금 PC 이름을 따라 「사운드박스」로 했다(계획서에는 예전 이름 노래서랍).
 
 저장되는 것(모두 그 PC 안, 서버 없음):

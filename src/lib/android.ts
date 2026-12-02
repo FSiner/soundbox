@@ -88,6 +88,22 @@ function installMediaShim(bridge: Bridge) {
   } catch {
     return;
   }
+  // 안드로이드 WebView 에는 미디어 세션이 없어서 MediaMetadata 도 없다. 재생 코드가 그대로 쓰도록 같은 모양을 넣는다.
+  if (typeof window.MediaMetadata === "undefined") {
+    class Metadata {
+      title: string;
+      artist: string;
+      album: string;
+      artwork: ReadonlyArray<MediaImage>;
+      constructor(init: MediaMetadataInit = {}) {
+        this.title = init.title ?? "";
+        this.artist = init.artist ?? "";
+        this.album = init.album ?? "";
+        this.artwork = init.artwork ?? [];
+      }
+    }
+    Object.defineProperty(window, "MediaMetadata", { value: Metadata, configurable: true, writable: true });
+  }
   window.nsMediaAction = (action, arg) => {
     const h = handlers.get(action);
     if (!h) return;
