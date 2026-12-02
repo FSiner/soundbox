@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">사운드박스</string>
+    <string name="share_label">사운드박스로 받기</string>
+    <string name="channel_name">재생과 받기</string>
+</resources>

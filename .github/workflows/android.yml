@@ -1,0 +1,99 @@
+# 사운드박스 안드로이드 설치 파일(APK) 만들기.
+# 화면·엔진이 바뀌어 main 에 올라오거나 Actions 에서 직접 실행하면, APK 를 만들어 Releases 에 올린다.
+# 휴대폰에서 받는 주소: https://github.com/<계정>/<저장소>/releases/latest/download/Soundbox.apk
+# 서명 열쇠는 저장소 비밀 값 SB_KEYSTORE_B64(PKCS12, 별칭 soundbox)·SB_KEYSTORE_PASSWORD 에 둔다.
+# 늘 같은 열쇠로 서명해야 새 버전을 지우지 않고 덮어 설치할 수 있다.
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "desktop/**"
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/build-android.mjs"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: 화면과 휴대폰용 엔진
+        run: |
+          npm ci
+          npm run build:android
+
+      - name: 서명 열쇠
+        env:
+          SB_KEYSTORE_B64: ${{ secrets.SB_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SB_KEYSTORE_B64" ]; then
+            echo "$SB_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/soundbox.p12"
+            echo "SB_KEYSTORE_FILE=$RUNNER_TEMP/soundbox.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::서명 열쇠가 없어 임시 열쇠로 서명해요. 다음 버전은 덮어 설치되지 않아요."
+          fi
+
+      - name: APK 묶기
+        env:
+          SB_KEYSTORE_PASSWORD: ${{ secrets.SB_KEYSTORE_PASSWORD }}
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: 이름 붙이기
+        id: apk
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cp android/app/build/outputs/apk/release/app-release.apk Soundbox.apk
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ls -la Soundbox.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Soundbox-${{ steps.apk.outputs.version }}-${{ github.run_number }}
+          path: Soundbox.apk
+
+      - name: Releases 에 올리기
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ steps.apk.outputs.version }}-${{ github.run_number }}
+          name: 사운드박스 안드로이드 ${{ steps.apk.outputs.version }} (빌드 ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: Soundbox.apk
+          body: |
+            휴대폰에서 Soundbox.apk 를 받아 열면 설치돼요. 처음 한 번 「출처를 알 수 없는 앱 설치」를 허용해 주세요.

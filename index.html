@@ -3,35 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>BAZE 템플릿</title>
-    <meta name="description" content="" />
-    <meta property="og:title" content="BAZE 템플릿" />
-    <meta property="og:description" content="" />
-    <meta property="og:image" content="/og.jpg" />
-    <!-- Body face: Pretendard Variable, always. -->
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-    <!--
-      Second family (display / serif), exactly one per template. Two ways:
-
-      A. Google Fonts (OFL): keep the two preconnects below and add ONE stylesheet link with
-         display=swap and only the weights you use, e.g.
-         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;400&display=swap" />
-         Korean: Noto Serif KR · Gowun Batang · Nanum Myeongjo · Hahmlet · Song Myung · Black Han Sans ·
-         Do Hyeon · Gothic A1 · IBM Plex Sans KR · Bagel Fat One · Gugi
-         Latin display for wordmarks / numerals: Inter Tight · Instrument Serif · Space Grotesk ·
-         Bebas Neue · Anton · JetBrains Mono · IBM Plex Mono
-
-      B. Self-hosted: put the woff2 under public/fonts/ with its license file beside it, declare
-         @font-face in src/styles.css with font-display: swap, and delete the two preconnects.
-
-      Then point the token at it in src/styles.css:
-         @theme static { --font-display: "Noto Serif KR", var(--font-body); }
-      and use it through `font-display` / `.display` only. check.mjs fails the build if a
-      declared family never loads, so the token must name a face this page actually links.
-    -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <title>사운드박스</title>
+    <meta name="description" content="유튜브 노래를 MP3·WAV로 저장하고 카테고리와 재생목록으로 정리해 오프라인에서 듣는 Windows 프로그램" />
+    <meta property="og:title" content="사운드박스" />
+    <meta property="og:description" content="유튜브 노래를 MP3·WAV로 저장하고 카테고리와 재생목록으로 정리해 오프라인에서 듣는 Windows 프로그램" />
+    <meta name="theme-color" content="#e9edf0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 휴대폰 「홈 화면에 추가」용 이름·아이콘. 휴대폰 입구는 화면 파일을 짝짓기 전에도 내보낸다. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="사운드박스" />
+    <!-- 글꼴(Pretendard)은 src/styles.css 에서 프로그램 안에 넣는다: 인터넷 없이도 같은 모양. -->
   </head>
   <body>
     <div id="root"></div>

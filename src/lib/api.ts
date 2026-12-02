@@ -1,38 +1,49 @@
-// 화면에서 /api 를 부르는 한 곳. /api 가 없는 곳(정적 데모, 갤러리 미리보기)에서는 demo=true 인
-// 오류를 던지고, 각 기능은 이를 받아 브라우저 저장소로 대신한다(새로고침 전까지 유지되는 데모).
+// 사운드박스 엔진과 이야기하는 한 곳. PC 창에서는 같은 PC(127.0.0.1)의 엔진, 휴대폰에서는 와이파이 건너 PC의 엔진이다.
+// 바꾸는 요청에는 표시 헤더를 붙인다(다른 사이트가 몰래 보내는 요청을 엔진이 걸러 낸다).
+let remote = false;
 
-export class ApiError extends Error {
-  constructor(message: string, public status: number, public demo = false) { super(message); }
+export function setRemote(v: boolean) {
+  remote = v;
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let r: Response;
+export const UNPAIRED_EVENT = "ns:unpaired";
+
+// 엔진(휴대폰에서는 PC)에 닿지 못했다. 엔진이 받아 보고 거절한 것과 나눠서, 끊긴 것만 다시 붙기를 기다린다.
+export class OfflineError extends Error {}
+
+const offline = () =>
+  new OfflineError(
+    remote
+      ? "PC와 연결이 끊겼어요. PC에서 사운드박스가 켜져 있는지, 휴대폰이 같은 와이파이에 있는지 확인해 주세요."
+      : "사운드박스 엔진과 연결이 끊겼어요. 프로그램을 다시 열어 주세요.",
+  );
+
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = init.method ?? "GET";
+  let res: Response;
   try {
-    r = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } });
+    res = await fetch(path, {
+      method,
+      headers: method === "GET" ? {} : { "Content-Type": "application/json", "X-Noraeseorap": "1" },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
   } catch {
-    throw new ApiError("네트워크에 연결할 수 없어요", 0, true);
+    throw offline();
   }
-  const isJson = (r.headers.get("content-type") ?? "").includes("json");
-  if (!isJson) throw new ApiError("서버가 없는 미리보기예요", r.status, true);
-  const body = (await r.json()) as T & { error?: string };
-  if (!r.ok) throw new ApiError(body.error ?? `요청이 실패했어요 (${r.status})`, r.status);
-  return body;
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* 본문이 JSON 이 아닐 때 */
+  }
+  if (!res.ok) {
+    const body = data as { error?: string; pair?: boolean } | null;
+    // PC에서 이 휴대폰의 연결을 끊었으면 연결 화면으로 돌아간다.
+    if (res.status === 401 && body?.pair) window.dispatchEvent(new Event(UNPAIRED_EVENT));
+    // 엔진의 말 없이 온 5xx 는 엔진이 아니라 중간(미리보기 연결 등)이 대신 답한 것이다.
+    if (res.status >= 500 && !body?.error) throw offline();
+    throw new Error(body?.error || `요청을 처리하지 못했어요. (${res.status})`);
+  }
+  return data as T;
 }
-
-export const isDemo = (e: unknown) => e instanceof ApiError && e.demo;
-
-/** 데모 모드 저장소. localStorage 가 막힌 브라우저에서도 메모리로 동작한다. */
-const memory = new Map<string, string>();
-export const demoStore = {
-  get<T>(key: string, fallback: T): T {
-    try {
-      const v = localStorage.getItem(`demo.${key}`) ?? memory.get(key);
-      return v ? (JSON.parse(v) as T) : fallback;
-    } catch { return fallback; }
-  },
-  set(key: string, value: unknown) {
-    const v = JSON.stringify(value);
-    memory.set(key, v);
-    try { localStorage.setItem(`demo.${key}`, v); } catch { /* 저장소가 막혀 있으면 메모리만 */ }
-  },
-};
