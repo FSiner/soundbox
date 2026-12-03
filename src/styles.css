@@ -257,6 +257,8 @@ input[type="range"].bar::-moz-range-progress {
 
 /* 3D 턴테이블 (Turntable.tsx). 안쪽 크기는 모두 몸체 폭(cqw)에 맞춘다. */
 .tt-scene {
+  container-type: inline-size;
+  position: relative;
   perspective: 900px;
   perspective-origin: 50% 0%;
   display: flex;
@@ -268,9 +270,9 @@ input[type="range"].bar::-moz-range-progress {
   position: relative;
   width: 100%;
   aspect-ratio: 1.22;
+  margin-top: -8cqw; /* 기울이면 위쪽이 비니 그만큼 끌어올린다 */
   transform: rotateX(30deg);
   transform-origin: 50% 100%;
-  transform-style: preserve-3d;
   border-radius: 4.5cqw;
   background:
     radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, #fff 9%, transparent), transparent 60%),
@@ -280,12 +282,13 @@ input[type="range"].bar::-moz-range-progress {
     inset 0 -0.6cqw 0 color-mix(in srgb, #000 30%, transparent),
     0 4cqw 6cqw -1cqw color-mix(in srgb, #000 55%, transparent);
 }
+/* 몸체 앞면: 기울인 몸체의 아랫변(움직이지 않는 변) 바로 밑에 납작한 띠로. */
 .tt-front {
   position: absolute;
-  inset: auto 1.2cqw 0 1.2cqw;
-  height: 5cqw;
-  transform-origin: 50% 100%;
-  transform: rotateX(-90deg);
+  left: 1.2cqw;
+  right: 1.2cqw;
+  top: calc(100cqw / 1.22 - 8.5cqw);
+  height: 3.5cqw;
   border-radius: 0 0 3cqw 3cqw;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--color-deck) 80%, #000), color-mix(in srgb, var(--color-deck) 45%, #000));
 }
@@ -315,13 +318,21 @@ input[type="range"].bar::-moz-range-progress {
 }
 .tt-spin {
   position: absolute;
-  inset: 0;
+  inset: 33%;
   border-radius: 50%;
+  will-change: transform;
   animation: tt-spin 1.8s linear infinite;
   animation-play-state: paused;
 }
 .tt-scene[data-playing="1"] .tt-spin {
   animation-play-state: running;
+}
+:root[data-winbusy] .tt-spin {
+  animation-play-state: paused;
+}
+:root[data-winbusy] .tt-arm,
+:root[data-winbusy] .tt-led {
+  transition: none;
 }
 .tt-grooves {
   position: absolute;
@@ -335,11 +346,7 @@ input[type="range"].bar::-moz-range-progress {
 }
 .tt-label {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 34%;
-  aspect-ratio: 1;
-  translate: -50% -50%;
+  inset: 0;
   border-radius: 50%;
   background: var(--color-brass) center / cover no-repeat;
   box-shadow: 0 0 0 0.5cqw #0c0d0f;
@@ -367,7 +374,6 @@ input[type="range"].bar::-moz-range-progress {
     color-mix(in srgb, #fff 10%, transparent) 205deg,
     transparent 235deg
   );
-  mask-image: radial-gradient(circle, transparent 17.5%, #000 18%);
 }
 .tt-spindle {
   position: absolute;

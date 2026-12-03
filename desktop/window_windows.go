@@ -38,6 +38,7 @@ var (
 	procPostMessageW        = user32.NewProc("PostMessageW")
 	procCallWindowProcW     = user32.NewProc("CallWindowProcW")
 	procGetCursorPos        = user32.NewProc("GetCursorPos")
+	procGetAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
 	procGetDpiForWindow     = user32.NewProc("GetDpiForWindow")
 	procGetMetricsForDpi    = user32.NewProc("GetSystemMetricsForDpi")
 
@@ -106,6 +107,7 @@ var (
 	miniStyle string                  // 지금 작은 창 모양: classic(기본) | turntable
 	penStop   chan struct{}           // 펜·터치로 끄는 중이면 닫아서 멈춘다
 	penHint   [2]int32                // 화면이 본 펜 이동량(예비)
+	lastMax   bool                    // 화면에 마지막으로 알린 최대화 여부
 )
 
 func onUI(f func()) {
@@ -285,15 +287,18 @@ func frameProc(hwnd, msg, wp, lp uintptr) uintptr {
 		}
 	case wmSize:
 		r, _, _ := procCallWindowProcW.Call(origWndProc, hwnd, msg, wp, lp)
+		// 크기를 바꾸는 동안 WM_SIZE 는 1초에 수십 번 온다. 화면에는 최대화 여부가 바뀔 때만 알린다.
+		if wp == 1 { // SIZE_MINIMIZED
+			return r
+		}
+		max := wp == 2 // SIZE_MAXIMIZED
 		winMu.Lock()
 		wv := mainView
+		changed := max != lastMax
+		lastMax = max
 		winMu.Unlock()
-		if wv != nil {
-			max := "false"
-			if wp == 2 { // SIZE_MAXIMIZED
-				max = "true"
-			}
-			wv.Eval(`window.dispatchEvent(new CustomEvent("ns:window-state",{detail:{max:` + max + `}}))`)
+		if wv != nil && changed {
+			wv.Eval(`window.dispatchEvent(new CustomEvent("ns:window-state",{detail:{max:` + strconv.FormatBool(max) + `}}))`)
 		}
 		return r
 	}
@@ -345,9 +350,16 @@ func penBegin(hwnd uintptr, hit int, rx, oy float64) {
 	winMu.Lock()
 	penStop = stop
 	penHint = [2]int32{}
-	mini := miniOn
+	minW, minH := int32(scaled(860)), int32(scaled(560))
+	if miniOn {
+		_, _, mw, mh := miniDims(miniStyle)
+		var cr winRect
+		_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cr)))
+		minW = int32(scaled(mw)) + (r.R - r.L) - (cr.R - cr.L)
+		minH = int32(scaled(mh)) + (r.B - r.T) - (cr.B - cr.T)
+	}
 	winMu.Unlock()
-	go penTrack(hwnd, hit, r, cursorPos(), mini, stop)
+	go penTrack(hwnd, hit, r, cursorPos(), [2]int32{minW, minH}, buttonDown(), stop)
 }
 
 func penEnd() {
@@ -359,11 +371,36 @@ func penEnd() {
 	winMu.Unlock()
 }
 
-func penTrack(hwnd uintptr, hit int, from winRect, start point, mini bool, stop chan struct{}) {
-	deadline := time.Now().Add(2 * time.Minute) // 떼는 신호를 놓쳐도 창이 계속 따라다니지 않게
+// buttonDown: 펜 끝이 왼쪽 단추로 바뀌어 들어오는 기기면 지금 눌려 있는지. 처음에 눌려 있던 기기에서만 뗌을 알아차리는 데 쓴다.
+func buttonDown() bool {
+	if procGetAsyncKeyState.Find() != nil {
+		return false
+	}
+	v, _, _ := procGetAsyncKeyState.Call(0x01) // VK_LBUTTON
+	return v&0x8000 != 0
+}
+
+func windowRect(hwnd uintptr) winRect {
+	var r winRect
+	_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	return r
+}
+
+// penTrack: 펜을 대고 있는 동안 창을 따라 움직인다. 이렇게 멈춘다:
+//   - 화면이 뗌을 알릴 때(nsWindowPenEnd),
+//   - 처음에 눌려 있던 단추가 떨어졌을 때(화면이 뗌을 놓쳐도 펜을 뗀 뒤 떠 있는 펜을 창이 따라 내려가지 않게),
+//   - 창이 우리가 놓은 자리에서 다른 까닭으로 옮겨졌을 때(Windows 가 같은 끌기를 직접 하고 있으면 둘이 다투지 않게),
+//   - 30초가 지났을 때.
+// 크기 바꾸기는 1초에 30번까지만 한다: 화면이 새 크기로 다시 그리는 동안 창이 멈춰 「응답 없음」이 되지 않게.
+func penTrack(hwnd uintptr, hit int, from winRect, start point, min [2]int32, btn bool, stop chan struct{}) {
+	deadline := time.Now().Add(30 * time.Second)
 	last := start
 	cursorMoves := false
 	var lastHint [2]int32
+	placed := from
+	var lastSize time.Time
+	pending := false
+	var want [2]int32
 	for time.Now().Before(deadline) {
 		select {
 		case <-stop:
@@ -375,26 +412,43 @@ func penTrack(hwnd uintptr, hit int, from winRect, start point, mini bool, stop 
 		} else if hr, _, _ := procDwmFlush.Call(); hr != 0 {
 			time.Sleep(8 * time.Millisecond)
 		}
+		if btn && !buttonDown() {
+			return
+		}
+		if windowRect(hwnd) != placed {
+			return
+		}
 		c := cursorPos()
+		moved := false
 		if c != last {
 			last, cursorMoves = c, true
-			penApply(hwnd, hit, from, c.X-start.X, c.Y-start.Y, mini)
-			continue
-		}
-		// 펜이 커서를 움직이지 않는 기기면 화면이 보낸 이동량으로 대신 옮긴다.
-		if !cursorMoves {
+			want, moved = [2]int32{c.X - start.X, c.Y - start.Y}, true
+		} else if !cursorMoves {
+			// 펜이 커서를 움직이지 않는 기기면 화면이 보낸 이동량으로 대신 옮긴다.
 			winMu.Lock()
 			h := penHint
 			winMu.Unlock()
 			if h != lastHint {
 				lastHint = h
-				penApply(hwnd, hit, from, h[0], h[1], mini)
+				want, moved = h, true
 			}
 		}
+		if moved {
+			pending = true
+		}
+		if !pending {
+			continue
+		}
+		if hit != 2 && time.Since(lastSize) < 33*time.Millisecond {
+			continue
+		}
+		pending, lastSize = false, time.Now()
+		penApply(hwnd, hit, from, want[0], want[1], min)
+		placed = windowRect(hwnd)
 	}
 }
 
-func penApply(hwnd uintptr, hit int, r winRect, dx, dy int32, mini bool) {
+func penApply(hwnd uintptr, hit int, r winRect, dx, dy int32, min [2]int32) {
 	const flags = swpNoZOrder | swpNoActivate
 	if hit == 2 {
 		_, _, _ = procSetWindowPos.Call(hwnd, 0, uintptr(int(r.L+dx)), uintptr(int(r.T+dy)), 0, 0, flags|swpNoSize)
@@ -416,10 +470,7 @@ func penApply(hwnd uintptr, hit int, r winRect, dx, dy int32, mini bool) {
 	case bottom:
 		r.B += dy
 	}
-	minW, minH := int32(scaled(860)), int32(scaled(560))
-	if mini {
-		minW, minH = int32(scaled(260)), int32(scaled(110))
-	}
+	minW, minH := min[0], min[1]
 	if r.R-r.L < minW {
 		if left {
 			r.L = r.R - minW
@@ -440,9 +491,19 @@ func penApply(hwnd uintptr, hit int, r winRect, dx, dy int32, mini bool) {
 // 작은 창 모양별 처음 크기(화면 영역)와 가장 작은 크기.
 func miniDims(style string) (w, h, minW, minH int) {
 	if style == "turntable" {
-		return 320, 420, 220, 200
+		return 320, 420, 240, 250
 	}
 	return 380, 148, 260, 110
+}
+
+// setMiniMin: 작은 창의 가장 작은 크기(화면 영역 기준, 보이지 않는 테두리 두께를 더해 창 크기로). go-webview2 의 SetSize 는
+// 최대화 단추를 다시 붙여 버리므로 바로 다시 뗀다(붙어 있으면 화면 위로 끌거나 두 번 누를 때 작은 창이 꽉 찬다).
+func setMiniMin(wv webview2.WebView, hwnd uintptr, minW, minH int) {
+	var wr, cr winRect
+	_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+	_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cr)))
+	wv.SetSize(scaled(minW)+int((wr.R-wr.L)-(cr.R-cr.L)), scaled(minH)+int((wr.B-wr.T)-(cr.B-cr.T)), webview2.HintMin)
+	setFrameless(hwnd, true)
 }
 
 // setWindowMini: 작은 창이면 모양에 맞는 크기(기본 380x148, 턴테이블 320x420, 또는 지난번에 맞춘 크기)로 줄여
@@ -471,7 +532,7 @@ func setWindowMini(on bool, style string) {
 			}
 			miniStyle = style
 			winMu.Unlock()
-			wv.SetSize(scaled(minW), scaled(minH), webview2.HintMin)
+			setMiniMin(wv, hwnd, minW, minH)
 			_, _, _ = procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(int(cur.R)-w), uintptr(int(cur.B)-h), uintptr(w), uintptr(h), swpShowWindow)
 			return
 		}
@@ -511,8 +572,8 @@ func setWindowMini(on bool, style string) {
 			winMu.Lock()
 			fullRect, miniOn = wr, true
 			winMu.Unlock()
-			wv.SetSize(scaled(minW), scaled(minH), webview2.HintMin)
-			_, _, _ = procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWindow)
+			setMiniMin(wv, hwnd, minW, minH)
+			_, _, _ = procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWindow|swpFrameChanged)
 			return
 		}
 		var mr winRect

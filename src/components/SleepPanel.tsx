@@ -1,7 +1,7 @@
 import { AlarmClock, Disc3, Maximize2, Moon, Pause, Play, RectangleHorizontal, SkipBack, SkipForward, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clock } from "../lib/format";
-import { canMoveWindow, dragRegion, startWindowDrag } from "../lib/windowDrag";
+import { canMoveWindow, dragRegion, setWindowBusy, startWindowDrag } from "../lib/windowDrag";
 import { useMiniWindow } from "../lib/miniWindow";
 import { usePlayer } from "../lib/player";
 import { useSleep } from "../lib/sleep";
@@ -147,8 +147,9 @@ export function MiniPlayer() {
   const { w, h } = useViewport();
   const turntable = style === "turntable";
   const tall = !turntable && h >= 250 && w >= 230;
-  // 턴테이블: 세로로 길면 위에 턴테이블, 가로로 길면 왼쪽에 턴테이블.
-  const side = turntable && w >= h * 1.15;
+  // 턴테이블: 세로로 길면 위에 턴테이블, 가로로 넉넉하면 왼쪽에 턴테이블. 세로가 짧으면 재생 위치 막대를 빼고 간격을 줄인다.
+  const side = turntable && w >= h * 1.15 && w >= 420;
+  const compact = turntable && !side && h < 340;
 
   const info = (center: boolean, big = false) => (
     <div className={`min-w-0 ${center ? "w-full text-center" : "flex-1"}`}>
@@ -224,7 +225,8 @@ export function MiniPlayer() {
 
   let body: ReactNode;
   if (turntable) {
-    const ttWidth = side ? Math.max(120, Math.min(w * 0.52, (h - 24) * 1.25)) : Math.max(140, Math.min(w - 32, (h - 176) * 1.3, 460));
+    // 턴테이블 높이 = 폭 × 0.78. 아래 글자·막대·단추·바닥 줄 자리(보통 200px, 줄이면 150px)를 빼고 남는 만큼.
+    const ttWidth = side ? Math.max(120, Math.min(w * 0.52, (h - 24) * 1.25)) : Math.max(96, Math.min(w - 32, (h - (compact ? 150 : 200)) / 0.78, 460));
     body = side ? (
       <div className="flex h-full w-full items-center gap-4 px-4 py-3">
         <Turntable song={song} playing={p.playing} width={ttWidth} onToggle={p.toggle} />
@@ -236,11 +238,11 @@ export function MiniPlayer() {
         </div>
       </div>
     ) : (
-      <div className="flex h-full w-full max-w-[560px] flex-col items-center justify-center gap-2.5 px-4 pb-3 pt-4">
+      <div className={`flex h-full w-full max-w-[560px] flex-col items-center justify-center px-4 ${compact ? "gap-1.5 pb-2 pt-2.5" : "gap-2.5 pb-3 pt-4"}`}>
         <Turntable song={song} playing={p.playing} width={ttWidth} onToggle={p.toggle} />
-        {info(true, true)}
-        {progress}
-        {controls("lg")}
+        {info(true, !compact)}
+        {!compact && progress}
+        {controls(compact ? "sm" : "lg")}
         {footer}
       </div>
     );
@@ -288,7 +290,10 @@ function coverSize(w: number, h: number) {
 function useViewport() {
   const [v, setV] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
-    const on = () => setV({ w: window.innerWidth, h: window.innerHeight });
+    const on = () => {
+      setWindowBusy(true, 250);
+      setV({ w: window.innerWidth, h: window.innerHeight });
+    };
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);

@@ -27,11 +27,14 @@ export function startWindowDrag(e: ReactPointerEvent, hit: number) {
   } catch {
     /* 이미 놓았으면 그대로 */
   }
+  if (hit !== 2) setWindowBusy(true);
   void window.nsWindowPenStart(hit, e.clientX / window.innerWidth, e.clientY * dpr);
   let frame = 0;
   let d: [number, number] = [0, 0];
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== id) return;
+    // 펜을 떼고 화면 위에 띄워 둔 채 움직이면(누른 단추 없음) 끌기를 끝낸다: 창이 펜을 따라 내려가지 않게.
+    if (ev.buttons === 0) return end(ev);
     d = [Math.round((ev.screenX - sx) * dpr), Math.round((ev.screenY - sy) * dpr)];
     if (frame) return;
     frame = requestAnimationFrame(() => {
@@ -39,17 +42,34 @@ export function startWindowDrag(e: ReactPointerEvent, hit: number) {
       void window.nsWindowPenHint?.(d[0], d[1]);
     });
   };
-  const end = (ev: PointerEvent) => {
-    if (ev.pointerId !== id) return;
+  // 창이 펜 밑에서 움직이면 떼는 자리가 이 칸 밖일 수 있다: 창 전체에서 듣는다.
+  const end = (ev: Event) => {
+    if (ev instanceof PointerEvent && ev.pointerId !== id) return;
     if (frame) cancelAnimationFrame(frame);
     void window.nsWindowPenEnd?.();
-    el.removeEventListener("pointermove", move);
-    el.removeEventListener("pointerup", end);
-    el.removeEventListener("pointercancel", end);
+    if (hit !== 2) setWindowBusy(false);
+    window.removeEventListener("pointermove", move, true);
+    window.removeEventListener("pointerup", end, true);
+    window.removeEventListener("pointercancel", end, true);
+    window.removeEventListener("blur", end);
     el.removeEventListener("lostpointercapture", end);
   };
-  el.addEventListener("pointermove", move);
-  el.addEventListener("pointerup", end);
-  el.addEventListener("pointercancel", end);
+  window.addEventListener("pointermove", move, true);
+  window.addEventListener("pointerup", end, true);
+  window.addEventListener("pointercancel", end, true);
+  window.addEventListener("blur", end);
   el.addEventListener("lostpointercapture", end);
+}
+
+// 창 크기를 바꾸는 동안: 턴테이블의 도는 판 같은 움직임을 잠깐 멈춰 다시 그리는 일을 줄인다.
+let busyTimer = 0;
+export function setWindowBusy(on: boolean, settleMs = 0) {
+  const root = document.documentElement;
+  clearTimeout(busyTimer);
+  if (on) {
+    root.dataset.winbusy = "1";
+    if (settleMs) busyTimer = window.setTimeout(() => delete root.dataset.winbusy, settleMs);
+  } else {
+    delete root.dataset.winbusy;
+  }
 }
