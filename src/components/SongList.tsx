@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowUp, Download, ExternalLink, FolderInput, FolderOpen, GripVertical, ListEnd, ListMinus, ListPlus, Pencil, Play, Search, Shuffle, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Flag, ExternalLink, FolderInput, FolderOpen, GripVertical, ListEnd, ListMinus, ListPlus, Pencil, Play, Search, Shuffle, Trash2, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { clock, fileSize, josa } from "../lib/format";
 import { useLibrary } from "../lib/library";
 import { usePlayer } from "../lib/player";
 import { onPc, type Category, type Playlist, type Song } from "../lib/types";
 import { Cover } from "./Cover";
+import { RaceDialog } from "./Race";
 import { Menu, type MenuItem } from "./Menu";
 import { useSongActions } from "./songActions";
 
@@ -35,6 +36,7 @@ export function SongList({ songs, label, playlist, showCategory = true, empty, t
   const act = useSongActions();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>(savedSort);
+  const [race, setRace] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [drag, setDrag] = useState<{ id: string; over: string | null } | null>(null);
 
@@ -152,6 +154,16 @@ export function SongList({ songs, label, playlist, showCategory = true, empty, t
         >
           <Shuffle size={16} />
         </button>
+        <button
+          type="button"
+          onClick={() => setRace(true)}
+          disabled={shown.filter(s => !s.missing).length < 2}
+          title="노래 레이스: 공이 들어온 순서대로 듣기"
+          className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-paper pl-3 pr-3.5 text-sm font-semibold text-ink hover:border-brass hover:text-brass-ink disabled:opacity-40"
+        >
+          <Flag size={15} /> 레이스
+        </button>
+        {race && <RaceDialog songs={shown} label={label} onClose={() => setRace(false)} />}
         {tools}
         <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
           <div className="relative min-w-0 flex-1 sm:flex-none">

@@ -46,7 +46,7 @@ export function PlayerBar() {
   const toggleSleep = () => setPanel(sleepOpen ? null : "sleep");
   const closePanel = useCallback(() => setPanel(null), []);
   const sleepOn = !!sleep.sleepMode;
-  const alarmOn = sleep.alarmSupported && sleep.alarm.on;
+  const alarmOn = !!sleep.nextAlarm;
   const sleepLabel = sleepOn ? (sleep.sleepMode === "song" ? "이 곡 끝나면 멈춰요" : `${sleepLeft(sleep.sleepEndsAt, sleep.now)} 뒤 멈춰요`) : "";
   useShortcuts();
   const s = p.current;

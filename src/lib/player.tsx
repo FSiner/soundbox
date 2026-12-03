@@ -1,5 +1,6 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLibrary } from "./library";
+import { useListenTracker } from "./listening";
 import type { Song } from "./types";
 
 type Repeat = "off" | "all" | "one";
@@ -365,6 +366,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     evs.forEach(e => audio.addEventListener(e, sync));
     return () => evs.forEach(e => audio.removeEventListener(e, sync));
   }, [audio]);
+
+  useListenTracker(audio, current?.id ?? null);
 
   // 휴대폰 연결이 끊겨 보관함 화면이 내려가면 소리도 멈춘다.
   useEffect(() => () => audio.pause(), [audio]);

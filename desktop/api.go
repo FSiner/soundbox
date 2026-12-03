@@ -35,6 +35,8 @@ func (a *App) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/songs/{id}/reveal", a.pcOnly(a.revealSong))
 	m.HandleFunc("POST /api/open-folder", a.pcOnly(a.openFolder))
 	m.HandleFunc("POST /api/open-url", a.pcOnly(a.openLink))
+	m.HandleFunc("GET /api/listen", a.getListen)
+	m.HandleFunc("POST /api/listen", a.addListen)
 	m.HandleFunc("GET /api/jobs", a.listJobs)
 	m.HandleFunc("POST /api/jobs", a.createJobs)
 	m.HandleFunc("POST /api/jobs/clear", a.clearJobs)

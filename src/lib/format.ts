@@ -51,3 +51,21 @@ export function ro(word: string) {
   const f = finalOf(word);
   return f && f !== 8 ? "으로" : "로";
 }
+
+export const timeKo = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+
+/** "내일 오전 7:00" */
+export function whenKo(ms: number, now: number) {
+  const d = new Date(ms);
+  const today = new Date(now);
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - today.setHours(0, 0, 0, 0)) / 86_400_000);
+  const day = days === 0 ? "오늘" : days === 1 ? "내일" : d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+  return `${day} ${timeKo(ms)}`;
+}
+
+/** "8시간 20분" */
+export function spanKo(ms: number) {
+  const m = Math.max(1, Math.round(ms / 60_000));
+  const h = Math.floor(m / 60);
+  return h ? `${h}시간${m % 60 ? ` ${m % 60}분` : ""}` : `${m}분`;
+}

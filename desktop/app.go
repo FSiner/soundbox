@@ -23,6 +23,7 @@ type App struct {
 	phone     *Phone
 	login     *Login
 	wake      *Wake
+	listen    *Listening
 	phoneHost string
 	mux       *http.ServeMux
 }
@@ -54,6 +55,7 @@ func newApp(paths Paths, dev bool) (*App, error) {
 	a.tools = newTools(paths.Tools)
 	a.login = loadLogin(paths.State)
 	a.wake = newWake()
+	a.listen = loadListening(paths.Data)
 	a.tools.extra = a.login.args
 	a.jobs = newJobs(a)
 	a.phone = loadPhone(paths.State)

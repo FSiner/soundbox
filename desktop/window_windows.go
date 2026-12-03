@@ -98,13 +98,14 @@ const (
 
 // 지금 떠 있는 창. 작은 창 전환과 알람 깨우기에서 쓴다. 창의 일은 모두 창 스레드(Dispatch)에서 한다.
 var (
-	winMu    sync.Mutex
-	mainView webview2.WebView
-	miniOn   bool
-	fullRect winRect
-	miniSize [2]int32      // 이번에 켜 있는 동안 사용자가 맞춘 작은 창 크기
-	penStop  chan struct{} // 펜·터치로 끄는 중이면 닫아서 멈춘다
-	penHint  [2]int32      // 화면이 본 펜 이동량(예비)
+	winMu     sync.Mutex
+	mainView  webview2.WebView
+	miniOn    bool
+	fullRect  winRect
+	miniSize  = map[string][2]int32{} // 모양마다 이번에 켜 있는 동안 사용자가 맞춘 작은 창 크기
+	miniStyle string                  // 지금 작은 창 모양: classic(기본) | turntable
+	penStop   chan struct{}           // 펜·터치로 끄는 중이면 닫아서 멈춘다
+	penHint   [2]int32                // 화면이 본 펜 이동량(예비)
 )
 
 func onUI(f func()) {
@@ -436,13 +437,44 @@ func penApply(hwnd uintptr, hit int, r winRect, dx, dy int32, mini bool) {
 	_, _, _ = procSetWindowPos.Call(hwnd, 0, uintptr(int(r.L)), uintptr(int(r.T)), uintptr(int(r.R-r.L)), uintptr(int(r.B-r.T)), flags)
 }
 
-// setWindowMini: 작은 창이면 380x148(또는 지난번에 맞춘 크기)로 줄여 그 화면의 오른쪽 아래 구석에 늘 위로 띄운다. 돌아오면 원래 자리·크기로.
-func setWindowMini(on bool) {
+// 작은 창 모양별 처음 크기(화면 영역)와 가장 작은 크기.
+func miniDims(style string) (w, h, minW, minH int) {
+	if style == "turntable" {
+		return 320, 420, 220, 200
+	}
+	return 380, 148, 260, 110
+}
+
+// setWindowMini: 작은 창이면 모양에 맞는 크기(기본 380x148, 턴테이블 320x420, 또는 지난번에 맞춘 크기)로 줄여
+// 그 화면의 오른쪽 아래 구석에 늘 위로 띄운다. 작은 창인 채로 모양만 바꾸면 오른쪽 아래 모서리를 그대로 두고 크기만 바꾼다.
+// 돌아오면 원래 자리·크기로.
+func setWindowMini(on bool, style string) {
+	if style != "turntable" {
+		style = "classic"
+	}
 	onUI(func() {
 		winMu.Lock()
-		wv, was := mainView, miniOn
+		wv, was, oldStyle := mainView, miniOn, miniStyle
 		winMu.Unlock()
 		hwnd := uintptr(wv.Window())
+		if on && was && style != oldStyle {
+			var cur, cc winRect
+			_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&cur)))
+			_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cc)))
+			dw, dh, minW, minH := miniDims(style)
+			w := scaled(dw) + int((cur.R-cur.L)-(cc.R-cc.L))
+			h := scaled(dh) + int((cur.B-cur.T)-(cc.B-cc.T))
+			winMu.Lock()
+			miniSize[oldStyle] = [2]int32{cur.R - cur.L, cur.B - cur.T}
+			if s, ok := miniSize[style]; ok {
+				w, h = int(s[0]), int(s[1])
+			}
+			miniStyle = style
+			winMu.Unlock()
+			wv.SetSize(scaled(minW), scaled(minH), webview2.HintMin)
+			_, _, _ = procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(int(cur.R)-w), uintptr(int(cur.B)-h), uintptr(w), uintptr(h), swpShowWindow)
+			return
+		}
 		if on == was {
 			return
 		}
@@ -458,16 +490,18 @@ func setWindowMini(on bool) {
 			setFrameless(hwnd, true)
 			paintFrame(hwnd, true)
 			_, _, _ = procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
-			// 화면 영역이 380x148 이 되게: 보이지 않는 크기 테두리 두께를 더한다.
+			// 화면 영역이 모양의 크기가 되게: 보이지 않는 크기 테두리 두께를 더한다.
 			var ow, oc winRect
 			_, _, _ = procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&ow)))
 			_, _, _ = procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&oc)))
-			w := scaled(380) + int((ow.R-ow.L)-(oc.R-oc.L))
-			h := scaled(148) + int((ow.B-ow.T)-(oc.B-oc.T))
+			dw, dh, minW, minH := miniDims(style)
+			w := scaled(dw) + int((ow.R-ow.L)-(oc.R-oc.L))
+			h := scaled(dh) + int((ow.B-ow.T)-(oc.B-oc.T))
 			winMu.Lock()
-			if miniSize[0] > 0 {
-				w, h = int(miniSize[0]), int(miniSize[1])
+			if s, ok := miniSize[style]; ok {
+				w, h = int(s[0]), int(s[1])
 			}
+			miniStyle = style
 			winMu.Unlock()
 			mi := monitorInfo{cbSize: uint32(unsafe.Sizeof(monitorInfo{}))}
 			mon, _, _ := procMonitorFromWindow.Call(hwnd, 2)
@@ -477,7 +511,7 @@ func setWindowMini(on bool) {
 			winMu.Lock()
 			fullRect, miniOn = wr, true
 			winMu.Unlock()
-			wv.SetSize(scaled(260), scaled(110), webview2.HintMin)
+			wv.SetSize(scaled(minW), scaled(minH), webview2.HintMin)
 			_, _, _ = procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWindow)
 			return
 		}
@@ -486,7 +520,7 @@ func setWindowMini(on bool) {
 		winMu.Lock()
 		r := fullRect
 		miniOn = false
-		miniSize = [2]int32{mr.R - mr.L, mr.B - mr.T}
+		miniSize[miniStyle] = [2]int32{mr.R - mr.L, mr.B - mr.T}
 		winMu.Unlock()
 		wv.SetSize(scaled(860), scaled(560), webview2.HintMin)
 		setFrameless(hwnd, false)

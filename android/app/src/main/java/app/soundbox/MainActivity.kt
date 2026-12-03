@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -45,6 +46,13 @@ import org.json.JSONObject
  */
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        /** 위젯 단추(앱이 닫혀 있을 때): 앱을 열고 그 동작을 한다. */
+        const val ACTION_MEDIA = "app.soundbox.MEDIA"
+        /** 알람 시각: 잠금화면 위로 열고 화면에 알린다. */
+        const val ACTION_ALARM = "app.soundbox.ALARM"
+    }
+
     private lateinit var web: WebView
     private lateinit var topBar: View
     private lateinit var bottomBar: View
@@ -58,6 +66,11 @@ class MainActivity : ComponentActivity() {
 
     @Volatile
     private var pendingShare = ""
+    private var pendingMedia = ""
+    private var alarmWake = false
+    private var jsRinging = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val giveUpWake = Runnable { if (!jsRinging) overLock(false) }
 
     private val engineListener: () -> Unit = { runOnUiThread { onEngine() } }
 
@@ -69,11 +82,13 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         buildViews()
         takeShare(intent)
+        takeSpecial(intent)
 
         EngineService.actionSink = { action, arg ->
             val js = if (action == "seekto") "window.nsMediaAction&&nsMediaAction('seekto',$arg)" else "window.nsMediaAction&&nsMediaAction('$action')"
             if (::web.isInitialized) web.evaluateJavascript(js, null)
         }
+        Widgets.update(this, force = true)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -106,11 +121,15 @@ class MainActivity : ComponentActivity() {
         if (takeShare(intent) && pageReady) {
             web.evaluateJavascript("window.dispatchEvent(new Event('ns:shared'))", null)
         }
+        if (takeSpecial(intent) && pageReady) runSpecial()
     }
 
     override fun onDestroy() {
         Engine.removeListener(engineListener)
         if (EngineService.actionSink != null) EngineService.actionSink = null
+        handler.removeCallbacksAndMessages(null)
+        // 화면이 없어지면 소리도 멈춘다. 위젯은 「눌러서 노래 틀기」로 돌아간다.
+        EngineService.onMedia(applicationContext, "{}")
         if (::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
@@ -122,6 +141,49 @@ class MainActivity : ComponentActivity() {
         EngineService.start(this)
         Engine.start(this)
         onEngine()
+    }
+
+    /** 위젯 단추나 알람으로 열렸으면 기억해 두었다가 화면이 준비되면 알린다. */
+    private fun takeSpecial(i: Intent?): Boolean {
+        when (i?.action) {
+            ACTION_MEDIA -> pendingMedia = i.getStringExtra("media").orEmpty()
+            ACTION_ALARM -> {
+                alarmWake = true
+                overLock(true)
+                handler.removeCallbacks(giveUpWake)
+                handler.postDelayed(giveUpWake, 90_000)
+            }
+            else -> return false
+        }
+        i.action = Intent.ACTION_MAIN
+        return true
+    }
+
+    private fun runSpecial() {
+        if (alarmWake) {
+            alarmWake = false
+            web.evaluateJavascript("window.dispatchEvent(new Event('ns:alarm-tick'))", null)
+        }
+        val m = pendingMedia
+        pendingMedia = ""
+        if (m.matches(Regex("[a-z]+"))) {
+            // 재생기가 지난번 곡을 다시 불러올 때까지 잠깐 기다리며 몇 번 눌러 본다.
+            web.evaluateJavascript("(function f(n){if(!(window.nsMediaAction&&nsMediaAction('$m'))&&n>0)setTimeout(function(){f(n-1)},300)})(30)", null)
+        }
+    }
+
+    /** 알람이 울리는 동안: 잠금화면 위로 보이고, 화면을 켜 두고 꺼지지 않게. */
+    private fun overLock(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(on)
+            setTurnScreenOn(on)
+        } else {
+            @Suppress("DEPRECATION")
+            val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (on) window.addFlags(f) else window.clearFlags(f)
+        }
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun takeShare(i: Intent?): Boolean {
@@ -240,6 +302,7 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 pageReady = true
                 hideCover()
+                runSpecial()
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -307,6 +370,28 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun openExternal(url: String) {
             if (url.startsWith("https://") || url.startsWith("http://")) runOnUiThread { openOutside(url) }
+        }
+
+        @JavascriptInterface
+        fun setAlarm(at: Double, label: String) {
+            if (at.isNaN()) return
+            Alarms.set(applicationContext, at.toLong(), label.take(40))
+        }
+
+        @JavascriptInterface
+        fun ringing(on: Boolean) {
+            runOnUiThread {
+                if (on) {
+                    jsRinging = true
+                    handler.removeCallbacks(giveUpWake)
+                    overLock(true)
+                } else if (jsRinging) {
+                    // 처음 열릴 때 보내는 「안 울림」으로는 깨운 화면을 끄지 않는다. 울리다 꺼졌을 때만.
+                    jsRinging = false
+                    overLock(false)
+                    Alarms.clearNotice(applicationContext)
+                }
+            }
         }
 
         @JavascriptInterface

@@ -232,3 +232,380 @@ input[type="range"].bar::-moz-range-progress {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 긴 제목 흘리기 (Marquee.tsx). 처음 1.5초는 멈춰 있다가 왼쪽으로 한 바퀴씩 흐른다. */
+.marquee[data-over="1"] .marquee-track {
+  animation: marquee var(--marquee-dur, 10s) linear 1.5s infinite;
+}
+.marquee[data-over="1"] {
+  mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee[data-over="1"] .marquee-track {
+    animation: none;
+  }
+  .marquee[data-over="1"] {
+    text-overflow: ellipsis;
+    mask-image: none;
+  }
+}
+
+/* 3D 턴테이블 (Turntable.tsx). 안쪽 크기는 모두 몸체 폭(cqw)에 맞춘다. */
+.tt-scene {
+  perspective: 900px;
+  perspective-origin: 50% 0%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+.tt-body {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.22;
+  transform: rotateX(30deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  border-radius: 4.5cqw;
+  background:
+    radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, #fff 9%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--color-deck-2), color-mix(in srgb, var(--color-deck) 70%, #000));
+  box-shadow:
+    inset 0 0.5cqw 0 color-mix(in srgb, #fff 12%, transparent),
+    inset 0 -0.6cqw 0 color-mix(in srgb, #000 30%, transparent),
+    0 4cqw 6cqw -1cqw color-mix(in srgb, #000 55%, transparent);
+}
+.tt-front {
+  position: absolute;
+  inset: auto 1.2cqw 0 1.2cqw;
+  height: 5cqw;
+  transform-origin: 50% 100%;
+  transform: rotateX(-90deg);
+  border-radius: 0 0 3cqw 3cqw;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-deck) 80%, #000), color-mix(in srgb, var(--color-deck) 45%, #000));
+}
+.tt-platter,
+.tt-record {
+  position: absolute;
+  left: 4cqw;
+  top: 6.5cqw;
+  width: 69cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.tt-platter {
+  transform: translate(0.6cqw, 1.4cqw);
+  background: color-mix(in srgb, #000 55%, var(--color-deck));
+  box-shadow: 0 0 0 1.3cqw color-mix(in srgb, var(--color-deck-mute) 30%, var(--color-deck-2));
+}
+.tt-record {
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+.tt-record:disabled {
+  cursor: default;
+}
+.tt-spin {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: tt-spin 1.8s linear infinite;
+  animation-play-state: paused;
+}
+.tt-scene[data-playing="1"] .tt-spin {
+  animation-play-state: running;
+}
+.tt-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 33%, color-mix(in srgb, #fff 7%, transparent) 33.6%, transparent 34.4%),
+    radial-gradient(circle, transparent 62%, color-mix(in srgb, #fff 6%, transparent) 62.5%, transparent 63.4%),
+    repeating-radial-gradient(circle, #121417 0 0.45cqw, #1b1e22 0.45cqw 0.7cqw);
+  box-shadow: inset 0 0 0 0.8cqw #0c0d0f;
+}
+.tt-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--color-brass) center / cover no-repeat;
+  box-shadow: 0 0 0 0.5cqw #0c0d0f;
+  display: grid;
+  place-items: center;
+}
+.tt-label-mark {
+  width: 46%;
+  height: 8%;
+  border-radius: 1cqw;
+  background: var(--color-on-brass);
+  opacity: 0.45;
+}
+.tt-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 200deg,
+    transparent 0deg,
+    color-mix(in srgb, #fff 16%, transparent) 25deg,
+    transparent 55deg,
+    transparent 180deg,
+    color-mix(in srgb, #fff 10%, transparent) 205deg,
+    transparent 235deg
+  );
+  mask-image: radial-gradient(circle, transparent 17.5%, #000 18%);
+}
+.tt-spindle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.4cqw;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f4f4f4, #8d969c);
+}
+.tt-arm-base {
+  position: absolute;
+  left: calc(85cqw - 6.5cqw);
+  top: calc(15cqw - 6.5cqw);
+  width: 13cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--color-deck-mute) 60%, #fff), color-mix(in srgb, var(--color-deck-mute) 40%, #000));
+  box-shadow: 0 1cqw 1.5cqw color-mix(in srgb, #000 45%, transparent);
+}
+.tt-arm {
+  position: absolute;
+  left: 85cqw;
+  top: 15cqw;
+  width: 0;
+  height: 0;
+  transform: rotate(6deg);
+  transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.tt-scene[data-playing="1"] .tt-arm {
+  transform: rotate(27deg);
+}
+.tt-arm-rod {
+  position: absolute;
+  left: -0.8cqw;
+  top: -9cqw;
+  width: 1.6cqw;
+  height: 59cqw;
+  border-radius: 1cqw;
+  background: linear-gradient(to right, #8d969c, #f1f3f4 45%, #9aa3a9);
+  box-shadow: 1.2cqw 1.6cqw 1.6cqw color-mix(in srgb, #000 40%, transparent);
+}
+.tt-arm-weight {
+  position: absolute;
+  left: -2.6cqw;
+  top: -15cqw;
+  width: 5.2cqw;
+  height: 7cqw;
+  border-radius: 1.2cqw;
+  background: linear-gradient(to right, #5b646a, #c9cfd3 45%, #646d73);
+}
+.tt-arm-head {
+  position: absolute;
+  left: -2.6cqw;
+  top: 48cqw;
+  width: 5.2cqw;
+  height: 9cqw;
+  border-radius: 0.8cqw 0.8cqw 1.6cqw 1.6cqw;
+  transform: rotate(-22deg);
+  transform-origin: 50% 0;
+  background: linear-gradient(to right, var(--color-brass-ink), var(--color-brass-hi) 50%, var(--color-brass));
+  box-shadow: 1cqw 1.4cqw 1.4cqw color-mix(in srgb, #000 40%, transparent);
+}
+.tt-led {
+  position: absolute;
+  left: 4.5cqw;
+  bottom: 4cqw;
+  width: 2.2cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-deck-mute) 35%, #000);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.tt-scene[data-playing="1"] .tt-led {
+  background: var(--color-brass-hi);
+  box-shadow: 0 0 2cqw var(--color-brass-hi);
+}
+.tt-speed {
+  position: absolute;
+  left: 9cqw;
+  bottom: 3cqw;
+  font-size: 3cqw;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-brass-hi);
+  letter-spacing: 0.02em;
+}
+.tt-speed span {
+  margin-left: 1.6cqw;
+  color: var(--color-deck-mute);
+  opacity: 0.6;
+}
+.tt-knob {
+  position: absolute;
+  right: 6cqw;
+  bottom: 4cqw;
+  width: 2cqw;
+  height: 17cqw;
+  border-radius: 1cqw;
+  background: color-mix(in srgb, #000 45%, var(--color-deck));
+  box-shadow: inset 0 0 0 0.3cqw color-mix(in srgb, #fff 8%, transparent);
+}
+.tt-knob::after {
+  content: "";
+  position: absolute;
+  left: -1.4cqw;
+  top: 40%;
+  width: 4.8cqw;
+  height: 2.4cqw;
+  border-radius: 0.6cqw;
+  background: linear-gradient(to bottom, #e6e9eb, #8d969c);
+}
+@keyframes tt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-spin {
+    animation-duration: 6s;
+  }
+}
+
+/* 알람이 울릴 때: 종이 흔들리고 뒤로 놋쇠빛이 천천히 숨 쉰다. */
+.ring-bell {
+  animation: ring-bell 1.2s ease-in-out infinite;
+}
+.ring-glow {
+  background: radial-gradient(60% 45% at 50% 35%, color-mix(in srgb, var(--color-brass-hi) 22%, transparent), transparent 70%);
+  animation: ring-glow 2.6s ease-in-out infinite;
+}
+@keyframes ring-bell {
+  0%, 50%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(-14deg); }
+  20%, 40% { transform: rotate(14deg); }
+}
+@keyframes ring-glow {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring-bell, .ring-glow { animation: none; }
+}
+
+/* 듣기 기록 막대: 처음 그릴 때 아래에서 자란다. */
+.stat-bar {
+  transform-origin: bottom;
+  animation: stat-grow 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes stat-grow {
+  from { transform: scaleY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stat-bar { animation: none; }
+}
+
+/* 노래 레이스 (Race.tsx): 강철 공, 레인, 결승선 */
+.race-ball {
+  position: relative;
+  display: inline-block;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--hue),
+    0 3px 8px color-mix(in srgb, #000 55%, transparent);
+  will-change: transform;
+}
+.race-ball-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fafbfc, #aab4ba 55%, #59636a) center / cover no-repeat;
+  overflow: hidden;
+}
+.race-ball-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 32% 26%, color-mix(in srgb, #fff 85%, transparent) 0 9%, transparent 26%),
+    radial-gradient(circle at 50% 50%, transparent 52%, color-mix(in srgb, #000 40%, transparent) 100%);
+}
+.race-track {
+  border-radius: 12px;
+  overflow: hidden;
+  background:
+    linear-gradient(to right, color-mix(in srgb, #fff 18%, transparent) 0 2px, transparent 2px) 4px 0 / 100% 100% no-repeat,
+    repeating-linear-gradient(to bottom, var(--color-deck-2) 0 var(--lane), color-mix(in srgb, var(--color-deck-2) 70%, var(--color-deck)) var(--lane) calc(var(--lane) * 2));
+}
+.race-lane + .race-lane {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+}
+.race-finish {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 12px;
+  z-index: 0;
+  background: repeating-conic-gradient(#f4f4f4 0 25%, #1b1e22 0 50%) 0 0 / 12px 12px;
+  opacity: 0.85;
+}
+.race-tail {
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--color-brass-hi) 55%, transparent));
+}
+.race-call {
+  animation: race-call 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+@keyframes race-call {
+  from { transform: translateY(8px) scale(0.96); opacity: 0; }
+}
+.race-slow {
+  animation: race-blink 0.9s steps(2) infinite;
+}
+@keyframes race-blink {
+  50% { opacity: 0.55; }
+}
+.race-count {
+  animation: race-count 0.7s ease-out both;
+  text-shadow: 0 0 40px color-mix(in srgb, var(--color-brass-hi) 60%, transparent);
+}
+@keyframes race-count {
+  from { transform: scale(1.8); opacity: 0; }
+  30% { transform: scale(1); opacity: 1; }
+  to { transform: scale(0.9); opacity: 0.2; }
+}
+.race-pop {
+  animation: race-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+@keyframes race-pop {
+  from { transform: translateY(16px) scale(0.9); opacity: 0; }
+}
+.race-place {
+  animation: race-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+.race-rank {
+  transition: transform 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .race-call, .race-slow, .race-count, .race-pop, .race-place { animation: none; }
+}

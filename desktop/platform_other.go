@@ -52,7 +52,7 @@ func keepAwake() {}
 // 개발·미리보기에는 창이 없다: 작은 창은 화면 모양만 바뀐다.
 var devMini bool
 
-func windowSupported() bool { return false }
-func windowIsMini() bool    { return devMini }
-func setWindowMini(on bool) { devMini = on }
-func wakeWindow()           {}
+func windowSupported() bool               { return false }
+func windowIsMini() bool                  { return devMini }
+func setWindowMini(on bool, style string) { devMini = on }
+func wakeWindow()                         {}

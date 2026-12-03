@@ -82,12 +82,13 @@ func (a *App) getWindow(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) setWindow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Mini bool `json:"mini"`
+		Mini  bool   `json:"mini"`
+		Style string `json:"style"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		fail(w, 400, "요청을 읽지 못했어요.")
 		return
 	}
-	setWindowMini(in.Mini)
+	setWindowMini(in.Mini, in.Style)
 	writeJSON(w, 200, map[string]any{"mini": windowIsMini(), "supported": windowSupported()})
 }

@@ -10,13 +10,17 @@ type Bridge = {
   setBars: (top: string, bottom: string, topLight: boolean) => void;
   openExternal: (url: string) => void;
   updateTools?: () => void;
+  /** 다음 알람 시각(ms, 0이면 없음)을 휴대폰 알람 시계에 맡긴다. */
+  setAlarm?: (at: number, label: string) => void;
+  /** 알람이 울리는 동안 잠금화면 위로 화면을 켜 둔다. */
+  ringing?: (on: boolean) => void;
 };
 
 declare global {
   interface Window {
     SoundboxAndroid?: Bridge;
     /** 앱이 부른다: 잠금화면·알림·이어폰 단추 */
-    nsMediaAction?: (action: string, arg?: number) => void;
+    nsMediaAction?: (action: string, arg?: number) => boolean;
   }
 }
 
@@ -106,9 +110,10 @@ function installMediaShim(bridge: Bridge) {
   }
   window.nsMediaAction = (action, arg) => {
     const h = handlers.get(action);
-    if (!h) return;
+    if (!h) return false;
     if (action === "seekto") h({ action: "seekto", seekTime: arg ?? 0 } as MediaSessionActionDetails);
     else h({ action } as MediaSessionActionDetails);
+    return true;
   };
 }
 

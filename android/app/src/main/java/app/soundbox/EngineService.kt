@@ -70,6 +70,10 @@ class EngineService : Service() {
         @Volatile
         var actionSink: ((String, Double) -> Unit)? = null
 
+        /** 지금 곡의 표지(받아 왔으면). 위젯이 쓴다. */
+        val currentArt: Bitmap?
+            get() = instance?.let { if (it.artUrl == media.artwork) it.art else null }
+
         fun start(ctx: Context) {
             runCatching { ctx.startService(Intent(ctx, EngineService::class.java)) }
                 .onFailure { Log.w(TAG, "서비스를 시작하지 못했어요", it) }
@@ -88,7 +92,10 @@ class EngineService : Service() {
                 rate = o.optDouble("rate", 1.0).takeIf { !it.isNaN() && it > 0 } ?: 1.0,
             )
             val s = instance
-            if (s == null) start(ctx) else s.main.post { s.refresh() }
+            if (s == null) {
+                if (media.title.isNotEmpty()) start(ctx)
+                Widgets.update(ctx)
+            } else s.main.post { s.refresh() }
         }
     }
 
@@ -139,7 +146,15 @@ class EngineService : Service() {
         when (intent?.action) {
             "play", "pause", "nexttrack", "previoustrack" -> {
                 if (intent.action == "play") dismissed = false
-                send(intent.action!!)
+                if (actionSink == null) {
+                    // 앱 화면이 닫혀 있다(위젯 단추). 앱을 열면서 그 동작을 한다.
+                    runCatching {
+                        startActivity(
+                            Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_MEDIA).putExtra("media", intent.action)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        )
+                    }
+                } else send(intent.action!!)
             }
             "close" -> {
                 send("pause")
@@ -242,6 +257,8 @@ class EngineService : Service() {
             runCatching { unregisterReceiver(noisy) }
             noisyRegistered = false
         }
+
+        Widgets.update(this)
 
         val showTrack = hasTrack && !dismissed
         if (!showTrack && busy == 0) {

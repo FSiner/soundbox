@@ -3,4 +3,11 @@
     <string name="app_name">사운드박스</string>
     <string name="share_label">사운드박스로 받기</string>
     <string name="channel_name">재생과 받기</string>
+    <string name="channel_alarm">기상 알람</string>
+    <string name="widget_turntable">사운드박스 턴테이블</string>
+    <string name="widget_classic">사운드박스</string>
+    <string name="widget_turntable_desc">판이 도는 턴테이블로 지금 나오는 노래를 보고 조작해요</string>
+    <string name="widget_classic_desc">지금 나오는 노래와 재생 단추</string>
+    <string name="widget_idle">사운드박스</string>
+    <string name="widget_idle_sub">눌러서 노래 틀기</string>
 </resources>
