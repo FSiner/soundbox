@@ -273,7 +273,7 @@ export function MiniPlayer() {
   // 칸 폭이 글자 길이에 끌려가지 않게 한 칸짜리 격자(minmax(0,1fr))로 둔다: 긴 제목이 단추를 밀어내지 않는다.
   return (
     <div
-      className={`relative grid h-dvh grid-cols-[minmax(0,1fr)] ${dragRegion} touch-none select-none place-items-center overflow-hidden bg-deck text-white`}
+      className={`fixed inset-0 grid grid-cols-[minmax(0,1fr)] ${dragRegion} touch-none select-none place-items-center overflow-hidden bg-deck text-white`}
       onPointerDown={dragWindow}
     >
       {frameless && <ResizeEdges />}

@@ -118,11 +118,22 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navOpen]);
 
+  // 칸에 글을 쓰려고 누를 때 등 브라우저가 문서 자체를 밀어 올리면 바로 제자리로.
+  useEffect(() => {
+    const back = () => {
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    };
+    window.addEventListener("scroll", back);
+    return () => window.removeEventListener("scroll", back);
+  }, []);
+
   if (!lib) return <Boot error={loadError} retry={refresh} />;
   if (mini) return <MiniPlayer />;
 
+  // 앱 틀은 창에 못 박는다(fixed). 화면 높이 단위(dvh)는 S펜·터치 키보드가 떴다 사라진 뒤 줄어든 채 남을 수 있고,
+  // 그러면 문서 전체가 스크롤돼 위 바가 밀려 올라간다. 스크롤은 안쪽 목록만 한다.
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="fixed inset-0 flex flex-col">
       {onPc(lib) && <TitleBar className="hidden md:grid" />}
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-64 shrink-0 border-r border-line md:block">
@@ -199,7 +210,7 @@ function Shell() {
 
 function Boot({ error, retry }: { error: string; retry: () => unknown }) {
   return (
-    <div className="grid h-dvh place-items-center p-6">
+    <div className="fixed inset-0 grid place-items-center p-6">
       <div className="flex max-w-sm flex-col items-center text-center">
         <span className="grid size-14 place-items-center rounded-xl bg-deck text-brass-hi">
           <Music2 size={26} />
