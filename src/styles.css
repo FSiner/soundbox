@@ -595,6 +595,28 @@ input[type="range"].bar::-moz-range-progress {
 .race-stand {
   transform-style: preserve-3d;
 }
+/* 노래가 많을 때: 위에서 내려다보는 평평한 코스(3D 층을 만들지 않아 가볍다) */
+.race-plane.is-flat,
+.race-plane.is-flat > div,
+.race-plane.is-flat .race-stand {
+  transform-style: flat;
+}
+.race-plane.is-flat .race-hover {
+  margin-bottom: 0;
+  animation: none;
+}
+.race-plane.is-flat .race-ball {
+  box-shadow: 0 0 0 1.5px var(--hue);
+  will-change: auto;
+}
+.is-lite .race-fx-glow,
+.is-lite .race-fx-steel {
+  filter: none;
+}
+.race-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, #fff 25%, transparent) transparent;
+}
 .race-ground {
   border-radius: 14px;
   background:

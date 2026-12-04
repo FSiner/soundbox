@@ -55,6 +55,7 @@ import type { Song } from "../lib/types";
 const COUNTS = [5, 8, 12, 16];
 const HUES = ["#e2b65a", "#7fb3d5", "#e58e73", "#8fc79a", "#c3a0e0", "#e7d36f", "#6fc6c0", "#f0a0b8"];
 const TILT = 38; // 바닥을 눕힌 각도
+const MIN_LANE = 12; // 노래가 아주 많을 때 레인 하나의 가장 작은 높이(px)
 
 export const ABILITY_ICON: Record<AbilityId, LucideIcon> = {
   shot: CircleDot,
@@ -361,13 +362,27 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
   // 3D 바닥 크기: 눕힌 바닥이 화면 높이에 딱 맞게 원래 높이를 거꾸로 구한다.
   const rad = (TILT * Math.PI) / 180;
   const persp = Math.max(900, box.h * 2.6);
-  const avail = Math.max(120, box.h - (box.w < 640 ? 84 : 56));
-  const tallest = (avail * persp) / (persp * Math.cos(rad) - avail * Math.sin(rad));
+  // 바닥 아래 끝은 그대로, 위 끝은 멀어지며 작아진다. 위 끝이 화면 위에서 top 만큼 떨어지도록 바닥 높이를 거꾸로 구한다.
+  const bottomY = box.h - 10;
+  const fitH = (top: number) => Math.max(80, (persp * (bottomY - top)) / (persp * Math.cos(rad) + top * Math.sin(rad)));
   const HEAD = 34;
-  const laneH = Math.max(14, Math.min(92, Math.floor((tallest - HEAD) / n)));
+  const PW = Math.max(240, box.w - 24 - (n * MIN_LANE + HEAD + 20 > box.h ? 10 : 0));
+  const sizeOf = (h: number) => {
+    const lane = Math.max(4, Math.min(92, Math.floor((h - HEAD) / n)));
+    return { lane, ball: Math.max(10, Math.min(60, lane * 0.8, PW * (PW < 640 ? 0.1 : 0.055))) };
+  };
+  // 맨 윗줄 레이서는 바닥 위로 서 있으니 그만큼 위를 더 비운다.
+  const first = sizeOf(fitH(12));
+  const tiltLane = sizeOf(fitH(Math.max(12, first.ball * 1.5 - HEAD - first.lane / 2))).lane;
+  // 노래가 많아 눕힌 코스에선 레이서가 너무 작아지면 위에서 내려다보는 평평한 코스로 바꾼다.
+  // 그래도 안 들어가면 레인을 MIN_LANE 아래로 줄이지 않고 코스를 위아래로 넘겨 본다.
+  const flat = tiltLane < 16;
+  const flatLane = Math.max(MIN_LANE, Math.min(92, Math.floor((box.h - 20 - HEAD) / n)));
+  const laneH = flat ? flatLane : tiltLane;
   const PH = HEAD + n * laneH;
-  const PW = Math.max(240, box.w - 24);
-  const ball = Math.max(14, Math.min(60, laneH * 0.8, PW * (PW < 640 ? 0.1 : 0.055)));
+  const scroll = flat && PH + 20 > box.h;
+  const crowded = n > 24;
+  const ball = flat ? Math.max(8, Math.min(60, laneH * 0.86, PW * (PW < 640 ? 0.1 : 0.055))) : sizeOf(PH).ball;
   const run = PW - ball - 34;
   const xOf = (p: number) => 14 + p * run; // 레이서 왼쪽 끝
   const cx = (p: number) => xOf(p) + ball / 2; // 레이서 가운데
@@ -376,6 +391,7 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
   // 바닥 위 한 점이 화면 어디에 보이는지(글자는 3D 밖에 띄워야 앞 레인에 가려지지 않는다)
   const planeTop = box.h - 10 - PH;
   const proj = (x: number, y: number) => {
+    if (flat) return { x: 12 + x, y: 10 + y, k: 1 };
     const dy = y - PH;
     const X = 12 + x;
     const Y = planeTop + PH + dy * Math.cos(rad);
@@ -409,6 +425,49 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
     const by = (f.kind === "hit" || f.kind === "stun") && f.b !== undefined ? f.b : f.a;
     if (a > (flash?.a ?? 0)) flash = { color: ABILITY[rs[by].ability].color, a };
   }
+  // 노래가 많으면 효과를 최근 것만 그리고 글자도 몇 개만 띄운다(한꺼번에 수백 개가 터져 화면이 멈추지 않게).
+  const shownFx = crowded ? r.fx.slice(-28) : r.fx;
+  const castOf = new Map<number, Fx>();
+  const popOf = new Map<number, Fx>();
+  let labelLeft = crowded ? 6 : Infinity;
+  for (let i = r.fx.length - 1; i >= 0 && labelLeft > 0; i--) {
+    const f = r.fx[i];
+    if (f.kind === "cast") {
+      if (!castOf.has(f.a)) {
+        castOf.set(f.a, f);
+        labelLeft--;
+      }
+    } else if (POP[f.kind] && !popOf.has(f.a) && !castOf.has(f.a)) {
+      popOf.set(f.a, f);
+      labelLeft--;
+    }
+  }
+  const labels = rs.map(x => {
+              if (x.place) return null;
+              const cast = castOf.get(x.lane);
+              const pop = cast ? null : popOf.get(x.lane);
+              if (!cast && !pop) return null;
+              const pt = proj(cx(x.p), cy(x.lane));
+              const at = { left: pt.x, top: pt.y - ball * (flat ? 0.6 : 1.55) * pt.k } as CSSProperties;
+              if (cast) {
+                const ab = ABILITY[x.ability];
+                return (
+                  <span key={cast.id} className="race-label" style={at}>
+                    <span className="race-cast-name" style={{ fontSize: Math.max(15, Math.min(30, ball * 0.6 * pt.k)), color: ab.color }}>
+                      {ab.name}!
+                    </span>
+                  </span>
+                );
+              }
+              const by = pop!.b !== undefined && (pop!.kind === "hit" || pop!.kind === "stun") ? rs[pop!.b].ability : null;
+              return (
+                <span key={pop!.id} className="race-label" style={at}>
+                  <span className={`race-pop-text is-${pop!.kind}`} style={{ fontSize: Math.max(13, Math.min(24, ball * 0.48 * pt.k)), color: by ? ABILITY[by].color : undefined }}>
+                    {(by && HIT_WORD[by]) || POP[pop!.kind]}
+                  </span>
+                </span>
+              );
+            });
   const shake = quake ? `translate(${(Math.sin(t * 97) * quake).toFixed(1)}px, ${(Math.cos(t * 83) * quake * 0.6).toFixed(1)}px)` : undefined;
 
   const ground = ZONES.map((z, i) => {
@@ -454,11 +513,11 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
 
       <div className="flex min-h-0 flex-1 gap-4 px-2 pb-3 pt-1 md:px-4">
         <div ref={stage} className="race-stage relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl" style={{ "--glow": zone.glow } as CSSProperties}>
-          <div className="absolute inset-0" style={{ transform: shake }}>
-            <div className="absolute inset-0" style={{ perspective: persp, perspectiveOrigin: "50% 0%" }}>
+          <div className={`absolute inset-0 ${scroll ? "race-scroll overflow-y-auto overflow-x-hidden" : ""}`} style={{ transform: shake }}>
+            <div className={flat ? "relative" : "absolute inset-0"} style={flat ? { height: PH + 20 } : { perspective: persp, perspectiveOrigin: "50% 0%" }}>
               <div
-                className="race-plane absolute left-3"
-                style={{ width: PW, height: PH, bottom: 10, transform: `rotateX(${TILT}deg)` }}
+                className={`race-plane absolute left-3 ${flat ? "is-flat" : ""}`}
+                style={flat ? { width: PW, height: PH, top: 10 } : { width: PW, height: PH, bottom: 10, transform: `rotateX(${TILT}deg)` }}
               >
                 {/* 바닥 */}
                 <div className="race-ground absolute inset-0" style={{ "--ground": `linear-gradient(to right, ${ground})`, "--lane": `${laneH}px`, "--head": `${HEAD}px` } as CSSProperties} />
@@ -471,9 +530,9 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   {PW >= 620 ? "출발" : ""}
                 </span>
                 <div className="race-finish" style={{ left: nose(1), top: HEAD }} />
-                {PW >= 420 &&
+                {PW >= 420 && laneH >= 12 &&
                   rs.map(x => (
-                    <span key={x.song.id} className="race-lane-title" style={{ top: cy(x.lane) - 7, left: nose(0) + 8, maxWidth: PW * 0.2 }}>
+                    <span key={x.song.id} className="race-lane-title" style={{ top: cy(x.lane) - 7, left: nose(0) + 8, maxWidth: PW * 0.2, fontSize: laneH < 15 ? 9 : undefined }}>
                       {x.lane + 1} · {x.song.title}
                     </span>
                   ))}
@@ -494,15 +553,15 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   const len = Math.max(0, Math.min(xOf(x.p) - 6, (x.place ? 0 : x.v) * ball * (boosted ? 4.2 : 2.2)));
                   return (
                     <div key={x.song.id}>
-                      <span className="race-shadow" style={{ left: xOf(x.p) - ball * 0.1, top: cy(x.lane) - ball * 0.32, width: ball * 1.2, height: ball * 0.64 }} />
+                      {!flat && <span className="race-shadow" style={{ left: xOf(x.p) - ball * 0.1, top: cy(x.lane) - ball * 0.32, width: ball * 1.2, height: ball * 0.64 }} />}
                       {len > 2 && <span className={`race-trail ${boosted ? "is-boost" : ""}`} style={{ left: cx(x.p) - len, top: cy(x.lane) - ball * 0.14, width: len, height: ball * 0.28, "--c": col } as CSSProperties} />}
                     </div>
                   );
                 })}
 
                 {/* 날아가는 효과(바닥 위에 그린다) */}
-                <svg className="pointer-events-none absolute inset-0 overflow-visible" width={PW} height={PH}>
-                  {r.fx.map(f => (
+                <svg className={`pointer-events-none absolute inset-0 overflow-visible ${crowded ? "is-lite" : ""}`} width={PW} height={PH}>
+                  {shownFx.map(f => (
                     <FxShape key={f.id} f={f} r={r} t={t} cx={cx} cy={cy} ball={ball} laneH={laneH} run={run} />
                   ))}
                 </svg>
@@ -512,23 +571,23 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   const slowed = t < x.slowUntil && !x.place;
                   const boosted = t < x.boostUntil && !x.place;
                   const cloaked = t < x.cloakUntil && !x.place;
-                  const cast = [...r.fx].reverse().find(f => f.a === x.lane && f.kind === "cast");
+                  const cast = castOf.get(x.lane);
                   const Icon = ABILITY_ICON[x.ability];
                   const ab = ABILITY[x.ability];
-                  const ghosts = boosted && (x.boost === "sandy" || x.boost === "gold" || x.boost === "nitro") ? x.hist.slice(-7, -1) : [];
+                  const ghosts = !crowded && boosted && (x.boost === "sandy" || x.boost === "gold" || x.boost === "nitro") ? x.hist.slice(-7, -1) : [];
                   return (
                     <div key={x.song.id}>
                       {ghosts.map((gp, i) => (
-                        <div key={i} className="race-stand" style={{ left: xOf(gp), top: cy(x.lane), width: ball }}>
-                          <div className={`race-bill race-ghost is-${x.boost}`} style={{ transform: `rotateX(${-TILT}deg)`, opacity: 0.12 + (i / ghosts.length) * 0.4, "--c": ab.color } as CSSProperties}>
+                        <div key={i} className="race-stand" style={{ left: xOf(gp), top: cy(x.lane) + (flat ? ball / 2 : 0), width: ball }}>
+                          <div className={`race-bill race-ghost is-${x.boost}`} style={{ transform: flat ? undefined : `rotateX(${-TILT}deg)`, opacity: 0.12 + (i / ghosts.length) * 0.4, "--c": ab.color } as CSSProperties}>
                             <Ball song={x.song} lane={x.lane} size={ball} />
                           </div>
                         </div>
                       ))}
-                      <div className="race-stand" style={{ left: xOf(x.p), top: cy(x.lane), width: ball }}>
+                      <div className="race-stand" style={{ left: xOf(x.p), top: cy(x.lane) + (flat ? ball / 2 : 0), width: ball }}>
                         <div
                           className={`race-bill ${x.place ? "" : "is-running"} ${slowed ? "is-slowed" : ""} ${x.stun && slowed ? "is-stun" : ""} ${cloaked ? "is-cloak" : ""}`}
-                          style={{ transform: `rotateX(${-TILT}deg)`, "--c": ab.color } as CSSProperties}
+                          style={{ transform: flat ? undefined : `rotateX(${-TILT}deg)`, "--c": ab.color } as CSSProperties}
                         >
                           <div className="race-hover">
                             {cast && <span key={cast.id} className={`race-cast is-${x.ability}`} style={{ "--s": `${ball}px` } as CSSProperties} aria-hidden><i /></span>}
@@ -541,7 +600,7 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                               <Icon size={Math.max(9, Math.min(13, ball * 0.3))} aria-hidden />
                             </span>
                           )}
-                          {x.place > 0 && (
+                          {x.place > 0 && laneH >= 16 && (
                             <span className="race-place-tag" style={{ fontSize: Math.max(10, Math.min(16, ball * 0.32)) }}>
                               {x.place}등
                             </span>
@@ -552,37 +611,24 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   );
                 })}
               </div>
+              {flat && (
+                <div className="pointer-events-none absolute inset-0" aria-hidden>
+                  {labels}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="pointer-events-none absolute inset-0" style={{ transform: shake }} aria-hidden>
-            {rs.map(x => {
-              if (x.place) return null;
-              const cast = [...r.fx].reverse().find(f => f.a === x.lane && f.kind === "cast");
-              const pop = cast ? null : [...r.fx].reverse().find(f => f.a === x.lane && POP[f.kind]);
-              if (!cast && !pop) return null;
-              const pt = proj(cx(x.p), cy(x.lane));
-              const at = { left: pt.x, top: pt.y - ball * 1.55 * pt.k } as CSSProperties;
-              if (cast) {
-                const ab = ABILITY[x.ability];
-                return (
-                  <span key={cast.id} className="race-label" style={at}>
-                    <span className="race-cast-name" style={{ fontSize: Math.max(15, Math.min(30, ball * 0.6 * pt.k)), color: ab.color }}>
-                      {ab.name}!
-                    </span>
-                  </span>
-                );
-              }
-              const by = pop!.b !== undefined && (pop!.kind === "hit" || pop!.kind === "stun") ? rs[pop!.b].ability : null;
-              return (
-                <span key={pop!.id} className="race-label" style={at}>
-                  <span className={`race-pop-text is-${pop!.kind}`} style={{ fontSize: Math.max(13, Math.min(24, ball * 0.48 * pt.k)), color: by ? ABILITY[by].color : undefined }}>
-                    {(by && HIT_WORD[by]) || POP[pop!.kind]}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
+          {!flat && (
+            <div className="pointer-events-none absolute inset-0" style={{ transform: shake }} aria-hidden>
+              {labels}
+            </div>
+          )}
+          {scroll && (
+            <span className="pointer-events-none absolute bottom-2 right-4 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white/80">
+              {n}곡 · 코스를 위아래로 넘겨 보세요
+            </span>
+          )}
           {world && <div className="race-sandy-veil" aria-hidden />}
           {flash && <div className="pointer-events-none absolute inset-0" style={{ background: flash.color, opacity: flash.a, mixBlendMode: "screen" }} aria-hidden />}
           {cutOn && <CutIn key={cutOn.id} r={r} lane={cutOn.lane} ability={cutOn.ability} />}
