@@ -158,10 +158,10 @@ export function SongList({ songs, label, playlist, showCategory = true, empty, t
           type="button"
           onClick={() => setRace(true)}
           disabled={shown.filter(s => !s.missing).length < 2}
-          title="노래 경마: 결승선에 들어온 순서대로 듣기"
+          title="노래 레이스: 결승선에 들어온 순서대로 듣기"
           className="flex h-10 items-center gap-1.5 rounded-full border border-line bg-paper pl-3 pr-3.5 text-sm font-semibold text-ink hover:border-brass hover:text-brass-ink disabled:opacity-40"
         >
-          <Flag size={15} /> 경마
+          <Flag size={15} /> 레이스
         </button>
         {race && <RaceDialog songs={shown} label={label} onClose={() => setRace(false)} />}
         {tools}

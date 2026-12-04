@@ -538,7 +538,7 @@ input[type="range"].bar::-moz-range-progress {
   .stat-bar { animation: none; }
 }
 
-/* 노래 경마 (Race.tsx): 강철 공 기수, 말, 구간 땅, 능력 효과 */
+/* 노래 레이스 (Race.tsx): 강철 구 레이서, 3D 코스, 능력 효과 */
 .race-ball {
   position: relative;
   display: inline-block;
@@ -566,191 +566,309 @@ input[type="range"].bar::-moz-range-progress {
     radial-gradient(circle at 32% 26%, color-mix(in srgb, #fff 85%, transparent) 0 9%, transparent 26%),
     radial-gradient(circle at 50% 50%, transparent 52%, color-mix(in srgb, #000 40%, transparent) 100%);
 }
-.race-track {
-  border-radius: 12px;
-  overflow: hidden;
+/* 3D 코스: 바닥(race-plane)을 눕히고, 레이서(race-bill)는 반대로 세운다. 사이 요소는 모두 preserve-3d,
+   opacity·filter·overflow 를 걸면 3D 가 납작해지니 끝 요소에만 건다. */
+.race-stage {
   background:
-    linear-gradient(to bottom, color-mix(in srgb, var(--sky, #e9b97c) 30%, var(--color-deck)) 0 24px, transparent 24px),
-    repeating-linear-gradient(to bottom, transparent 0 calc(var(--lane) - 1px), color-mix(in srgb, #000 22%, transparent) calc(var(--lane) - 1px) var(--lane)) 0 24px / 100% 100% no-repeat,
-    radial-gradient(color-mix(in srgb, #000 14%, transparent) 1px, transparent 1.5px) 0 0 / 9px 7px,
-    var(--ground);
-  box-shadow: inset 0 0 40px color-mix(in srgb, #000 45%, transparent);
-  transition: background-color 1s;
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--glow) 22%, transparent), transparent 60%),
+    linear-gradient(to bottom, #070a10, #0d1520 55%, #111b26);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 6%, transparent);
+  transition: background 0.8s;
 }
-.race-water {
+.race-stage::before {
+  /* 지평선 너머 도시 불빛 */
+  content: "";
   position: absolute;
-  top: 24px;
-  bottom: 0;
-  background: repeating-linear-gradient(100deg, transparent 0 14px, color-mix(in srgb, #cfe9f2 22%, transparent) 14px 16px, transparent 16px 30px) 0 0 / 60px 100%;
-  animation: race-water 1.6s linear infinite;
+  inset: 0 0 auto;
+  height: 38%;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to right, transparent 0 22px, color-mix(in srgb, var(--glow) 14%, transparent) 22px 24px, transparent 24px 61px),
+    linear-gradient(to top, color-mix(in srgb, var(--glow) 18%, transparent), transparent 70%);
+  mask-image: linear-gradient(to top, #000, transparent);
 }
-@keyframes race-water {
-  to { background-position: 60px 0; }
+.race-plane {
+  transform-style: preserve-3d;
+  transform-origin: 50% 100%;
+}
+.race-plane > div,
+.race-stand {
+  transform-style: preserve-3d;
+}
+.race-ground {
+  border-radius: 14px;
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, #000 55%, transparent) 0 var(--head), transparent var(--head)),
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--lane) - 1px), color-mix(in srgb, #fff 10%, transparent) calc(var(--lane) - 1px) var(--lane)) 0 var(--head) / 100% 100% no-repeat,
+    repeating-linear-gradient(to right, transparent 0 47px, color-mix(in srgb, var(--glow) 22%, transparent) 47px 48px),
+    var(--ground);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--glow) 55%, transparent),
+    0 0 30px color-mix(in srgb, var(--glow) 40%, transparent),
+    inset 0 0 60px color-mix(in srgb, #000 55%, transparent);
+  transition: box-shadow 0.8s;
 }
 .race-zone-mark {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed color-mix(in srgb, #fff 30%, transparent);
-  padding: 4px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 16px;
+  border-left: 2px solid color-mix(in srgb, var(--c) 60%, transparent);
+  box-shadow: -4px 0 14px color-mix(in srgb, var(--c) 35%, transparent);
+  padding: 8px 8px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 18px;
   white-space: nowrap;
-  color: color-mix(in srgb, #fff 70%, transparent);
-}
-.race-zone-start {
-  border-left-style: solid;
+  color: var(--c);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--c) 70%, transparent);
 }
 .race-finish {
   position: absolute;
-  top: 0;
   bottom: 0;
-  width: 10px;
+  width: 14px;
   margin-left: -2px;
-  background: repeating-conic-gradient(#f4f4f4 0 25%, #1b1e22 0 50%) 0 0 / 10px 10px;
-  opacity: 0.9;
+  background: repeating-conic-gradient(#f4f4f4 0 25%, #1b1e22 0 50%) 0 0 / 14px 14px;
+  box-shadow: 0 0 18px #fff;
 }
-.race-trap {
+.race-lane-title {
   position: absolute;
-  top: 24px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  color: color-mix(in srgb, #fff 32%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.race-area {
+  position: absolute;
   bottom: 0;
-  width: 10px;
-  background:
-    radial-gradient(ellipse 5px 7px at 50% 50%, transparent 3px, #c9a3ff 3px 4px, transparent 4px) 0 0 / 10px 14px,
-    linear-gradient(to right, transparent 4px, color-mix(in srgb, #c9a3ff 70%, transparent) 4px 6px, transparent 6px);
-  filter: drop-shadow(0 0 4px #9a6bff);
-  animation: race-blink 0.8s steps(2) infinite;
-}
-.race-runner {
-  will-change: left;
-}
-.race-runner.is-running .race-horse {
-  animation: race-gallop 0.36s ease-in-out infinite;
-}
-.race-runner.is-running .race-leg {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-  animation: race-leg 0.36s ease-in-out infinite alternate;
-}
-.race-runner.is-running .race-leg-b {
-  animation-delay: -0.18s;
-}
-.race-runner.is-slowed .race-horse,
-.race-runner.is-slowed .race-leg {
-  animation-duration: 0.9s;
-}
-.race-runner.is-slowed {
-  filter: saturate(0.4) brightness(0.8);
-}
-.race-runner.is-hit {
-  animation: race-shake 0.18s linear 3;
-}
-@keyframes race-gallop {
-  50% { transform: translateY(-8%) rotate(-2deg); }
-}
-@keyframes race-leg {
-  from { transform: rotate(32deg); }
-  to { transform: rotate(-32deg); }
-}
-@keyframes race-shake {
-  25% { transform: translate(-3px, 1px); }
-  75% { transform: translate(3px, -1px); }
-}
-.race-boost {
-  position: absolute;
-  right: 70%;
-  top: 15%;
-  width: 120%;
-  height: 70%;
   border-radius: 999px;
-  pointer-events: none;
-  background: repeating-linear-gradient(to bottom, transparent 0 3px, color-mix(in srgb, #fff 55%, transparent) 3px 4px);
-  mask-image: linear-gradient(to right, transparent, #000);
-  animation: race-streak 0.25s linear infinite;
 }
-.race-boost.is-wind {
-  background: repeating-linear-gradient(to bottom, transparent 0 3px, color-mix(in srgb, #9fe3f0 75%, transparent) 3px 5px);
+.race-area.is-well {
+  background: repeating-radial-gradient(circle at 50% 50%, color-mix(in srgb, #b06bff 70%, transparent) 0 6px, color-mix(in srgb, #1a0630 80%, transparent) 6px 14px);
+  box-shadow: 0 0 26px #b06bff;
+  animation: race-well 1.2s linear infinite;
 }
-.race-boost.is-dash {
-  background: linear-gradient(to right, transparent, color-mix(in srgb, #ffcf4a 80%, transparent) 70%, #fff3b0);
-  filter: blur(2px);
+@keyframes race-well {
+  to { background-position: 0 14px; }
 }
-/* 회전(기병의 회전·황금 회전): 기수 강철 구 둘레에 회전 고리 */
-.race-spin {
+.race-area.is-fire {
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 4px, color-mix(in srgb, #ffd36b 55%, transparent) 4px 6px),
+    linear-gradient(to right, color-mix(in srgb, #ff4d1a 30%, transparent), color-mix(in srgb, #ff7a2f 85%, transparent));
+  box-shadow: 0 0 24px #ff7a2f;
+  animation: race-flicker 0.18s steps(2) infinite;
+}
+@keyframes race-flicker {
+  50% { filter: brightness(1.35); }
+}
+.race-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, #000 70%, transparent), transparent);
+}
+.race-trail {
+  position: absolute;
+  border-radius: 999px;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--c) 80%, transparent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.race-trail.is-boost {
+  background: linear-gradient(to right, transparent, var(--c) 60%, #fff);
+  box-shadow: 0 0 18px var(--c), 0 0 4px #fff;
+}
+.race-stand {
+  position: absolute;
+  height: 0;
+}
+.race-bill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform-origin: 50% 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.race-hover {
+  position: relative;
+  margin-bottom: 18%;
+}
+.race-bill.is-running .race-hover {
+  animation: race-bob 0.5s ease-in-out infinite alternate;
+}
+@keyframes race-bob {
+  to { transform: translateY(-14%); }
+}
+.race-bill.is-slowed .race-ball {
+  filter: grayscale(0.7) brightness(0.75);
+}
+.race-bill.is-stun .race-hover {
+  animation: race-glitch 0.12s steps(2) infinite;
+}
+.race-bill.is-stun .race-ball {
+  filter: grayscale(1) brightness(1.2) drop-shadow(3px 0 0 #ff2bd6) drop-shadow(-3px 0 0 #3cf0ff);
+}
+@keyframes race-glitch {
+  50% { transform: translate(3px, -1px) skewX(-8deg); }
+}
+.race-bill.is-cloak .race-hover {
+  opacity: 0.22;
+  filter: drop-shadow(0 0 6px #9fd4ff);
+}
+.race-ghost .race-ball {
+  filter: drop-shadow(0 0 6px var(--c)) hue-rotate(60deg) saturate(2);
+}
+.race-ghost.is-sandy .race-ball {
+  filter: drop-shadow(0 0 8px #5dffb0) sepia(1) hue-rotate(90deg) saturate(3);
+}
+.race-aura {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  border: 2px dashed color-mix(in srgb, #fff 80%, transparent);
-  animation: race-spin 0.35s linear infinite;
+  border: 3px dashed var(--c);
+  box-shadow: 0 0 16px var(--c), inset 0 0 10px var(--c);
+  animation: race-spin 0.3s linear infinite;
 }
-.race-spin.is-dash {
-  border: 2px dashed #ffd24a;
-  box-shadow: 0 0 10px #ffcf4a, inset 0 0 6px #ffcf4a;
+.race-aura.is-gold {
+  border-style: solid;
+  border-color: #ffd24a;
+  background: radial-gradient(closest-side, transparent 60%, color-mix(in srgb, #ffd24a 60%, transparent));
+  box-shadow: 0 0 30px #ffcf4a, 0 0 60px #ffcf4a;
+}
+.race-aura.is-sandy {
+  border-color: #5dffb0;
+  box-shadow: 0 0 24px #5dffb0, 0 0 50px #2fffa0;
 }
 @keyframes race-spin {
   to { transform: rotate(360deg); }
 }
-@keyframes race-streak {
-  from { transform: translateX(6px); }
-  to { transform: translateX(-6px); }
-}
-.race-shield {
+.race-mirror {
   position: absolute;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, #9fd4ff 70%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, #9fd4ff 60%, transparent);
   pointer-events: none;
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+  background: linear-gradient(135deg, color-mix(in srgb, #c8f2ff 45%, transparent), transparent 45%, color-mix(in srgb, #c8f2ff 30%, transparent));
 }
-.race-shield.is-block {
-  border-color: #fff;
-  animation: race-block 0.7s ease-out both;
+.race-chip {
+  position: absolute;
+  top: -2px;
+  right: -60%;
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #05080c 70%, transparent);
+  box-shadow: 0 0 6px currentColor;
 }
-@keyframes race-block {
-  from { transform: scale(0.8); }
-  40% { transform: scale(1.6); box-shadow: 0 0 22px #9fd4ff; }
-  to { transform: scale(1.1); opacity: 0.4; }
+.race-pop-text {
+  position: absolute;
+  bottom: 100%;
+  white-space: nowrap;
+  font-weight: 900;
+  color: #fff;
+  -webkit-text-stroke: 3px #000;
+  paint-order: stroke fill;
+  animation: race-float 0.8s ease-out both;
 }
-.race-dizzy {
-  animation: race-blink 0.4s steps(2) infinite;
+.race-pop-text.is-hit { color: #ff6b6b; }
+.race-pop-text.is-stun { color: #3cf0ff; }
+.race-pop-text.is-miss { color: #9fd4ff; }
+.race-pop-text.is-block { color: #c8f2ff; }
+@keyframes race-float {
+  from { transform: translateY(6px) scale(1.6); opacity: 0; }
+  20% { transform: translateY(0) scale(1); opacity: 1; }
+  to { transform: translateY(-22px); opacity: 0; }
+}
+.race-place-tag {
+  position: absolute;
+  bottom: 100%;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-weight: 900;
+  background: var(--color-brass-hi);
+  color: var(--color-on-brass);
+  box-shadow: 0 0 14px var(--color-brass-hi);
+  animation: race-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+.race-fx-glow {
+  filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 2px #fff);
 }
 .race-fx-steel {
   fill: #e8edf0;
   stroke: #59636a;
   stroke-width: 1.5;
-  filter: drop-shadow(0 0 4px #fff);
+  filter: drop-shadow(0 0 6px #fff);
 }
 .race-fx-trail {
-  stroke: color-mix(in srgb, #fff 70%, transparent);
-  stroke-width: 2;
-  stroke-dasharray: 3 3;
+  stroke: color-mix(in srgb, #fff 80%, transparent);
+  stroke-width: 3;
+  stroke-dasharray: 4 3;
 }
 .race-fx-nail {
-  fill: #f6c8e6;
-  stroke: #b0458f;
-  stroke-width: 1.2;
-  filter: drop-shadow(0 0 4px #e77fc7);
-}
-.race-fx-nail-line {
-  stroke: color-mix(in srgb, #e77fc7 70%, transparent);
+  fill: #ffd0f0;
+  stroke: #ff3fbf;
   stroke-width: 1.5;
-  stroke-dasharray: 2 5;
+  filter: drop-shadow(0 0 6px #ff7ad9);
 }
-.race-fx-swap {
-  fill: none;
-  stroke: #c3a0e0;
-  stroke-width: 3;
+/* 산데비스탄: 세상이 초록빛으로 가라앉고 주사선이 흐른다 */
+.race-sandy-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, #5dffb0 10%, transparent) 2px 3px),
+    radial-gradient(closest-side, transparent 55%, color-mix(in srgb, #003b22 70%, transparent));
+  mix-blend-mode: screen;
+  box-shadow: inset 0 0 80px color-mix(in srgb, #5dffb0 45%, transparent);
+  animation: race-veil 1.2s ease-out both;
 }
-.race-fx-rain {
-  stroke: #bfe6ff;
-  stroke-width: 2;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 3px #7fc8ff);
+@keyframes race-veil {
+  from { opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  to { opacity: 0; }
 }
-.race-fx-hit {
-  fill: none;
-  stroke: var(--color-danger);
-  stroke-width: 3;
+/* 능력 컷인 */
+.race-cutin {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  pointer-events: none;
+  animation: race-cutin-bg 1.05s ease-out both;
+}
+@keyframes race-cutin-bg {
+  from { background: color-mix(in srgb, var(--c) 30%, transparent); }
+  25% { background: transparent; }
+}
+.race-cutin-band {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 6% 14px 8%;
+  transform: skewY(-4deg);
+  background:
+    repeating-linear-gradient(-60deg, transparent 0 18px, color-mix(in srgb, #fff 7%, transparent) 18px 22px),
+    linear-gradient(to right, color-mix(in srgb, var(--c) 85%, #000), color-mix(in srgb, #05080c 92%, transparent) 60%);
+  border-block: 3px solid var(--c);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--c) 60%, transparent);
+  animation: race-cutin 1.05s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.race-cutin-name {
+  color: #fff;
+  text-shadow: 3px 3px 0 #000, 0 0 24px var(--c);
+}
+.race-cutin-ball {
+  box-shadow: 0 0 0 3px var(--c), 0 0 30px var(--c) !important;
+}
+@keyframes race-cutin {
+  from { transform: skewY(-4deg) translateX(-110%); }
+  18% { transform: skewY(-4deg) translateX(0); }
+  78% { transform: skewY(-4deg) translateX(3%); opacity: 1; }
+  to { transform: skewY(-4deg) translateX(110%); opacity: 0; }
 }
 .race-call {
   animation: race-call 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
@@ -786,5 +904,5 @@ input[type="range"].bar::-moz-range-progress {
   transition: transform 0.2s;
 }
 @media (prefers-reduced-motion: reduce) {
-  .race-call, .race-slow, .race-count, .race-pop, .race-place, .race-water, .race-horse, .race-leg, .race-runner, .race-boost, .race-dizzy, .race-spin, .race-trap { animation: none !important; }
+  .race-call, .race-slow, .race-count, .race-pop, .race-place, .race-area, .race-hover, .race-aura, .race-pop-text, .race-place-tag, .race-sandy-veil, .race-cutin, .race-cutin-band { animation: none !important; }
 }
