@@ -48,7 +48,9 @@ export const ABILITY_IDS = Object.keys(ABILITY) as AbilityId[];
 
 export const STAGE_M = 1200; // 화면에 보이는 코스 길이(m)
 const BASE_T = 26.5; // 속도 1로 결승까지 걸리는 경기 시간(초)
-export const REAL_LIMIT = 38; // 실제 시간으로 이보다 길어지면 남은 경기를 바로 계산해 끝낸다
+export const REAL_LIMIT = 26; // 실제 시간으로 이보다 길어지면 남은 경기를 바로 계산해 끝낸다
+// 경기 시간이 실제보다 이만큼 빨리 흐른다(경기 계산·균형은 그대로, 화면에서 20초 남짓).
+export const SPEED = 1.5;
 
 export const ZONES = [
   { from: 0, name: "모래 사막", ground: "#b48a55", glow: "#ffcf8a", mul: 0.97 },
@@ -88,7 +90,7 @@ export type Runner = {
   hist: number[]; // 0.1초마다 지나온 거리(잔상, 시간 되감기)
 };
 export type Area = { kind: "well" | "fire"; from: number; to: number; owner: number; t0: number; until: number; mul: number; caught: number[] };
-export type FxKind = "shot" | "nail" | "swap" | "rail" | "charge" | "hack" | "chain" | "emp" | "hit" | "stun" | "block" | "miss" | "portal" | "rewind" | "sandy";
+export type FxKind = "cast" | "shot" | "nail" | "swap" | "rail" | "charge" | "hack" | "chain" | "emp" | "hit" | "stun" | "block" | "miss" | "portal" | "rewind" | "sandy";
 export type Fx = { id: number; kind: FxKind; a: number; b?: number; list?: number[]; p?: number; p2?: number; t0: number; dur: number };
 export type Note = { id: number; t: number; text: string; hot: boolean; big: boolean };
 export type Cut = { id: number; t: number; lane: number; ability: AbilityId };
@@ -187,16 +189,18 @@ function note(r: Race, text: string, hot = false, big = true) {
   if (r.notes.length > 40) r.notes.splice(0, r.notes.length - 40);
 }
 
+// 날아가는 효과는 맞는 시각과 맞춰야 하니 그대로, 터지고 남는 효과는 실제 시간만큼 보이게 늘린다.
+const LINGER = new Set<FxKind>(["cast", "hit", "stun", "block", "miss", "swap", "portal", "rewind", "emp", "sandy"]);
 function fx(r: Race, kind: FxKind, a: number, dur: number, more: Partial<Fx> = {}) {
   if (r.quiet) return;
-  r.fx.push({ id: ++r.seq, kind, a, t0: r.t, dur, ...more });
+  r.fx.push({ id: ++r.seq, kind, a, t0: r.t, dur: LINGER.has(kind) ? dur * SPEED : dur, ...more });
 }
 
 // 화면 가득 컷인. 너무 자주 뜨면 정신없으니 1.3초에 하나만.
 function cut(r: Race, x: Runner) {
   if (r.quiet || !ABILITY[x.ability].big) return;
   const last = r.cuts[r.cuts.length - 1];
-  if (last && r.t - last.t < 1.3) return;
+  if (last && r.t - last.t < 1.15 * SPEED) return;
   r.cuts.push({ id: ++r.seq, t: r.t, lane: x.lane, ability: x.ability });
   if (r.cuts.length > 10) r.cuts.shift();
 }
@@ -238,7 +242,7 @@ function hit(r: Race, target: Runner, by: Runner, mul: number, dur: number, stun
   if (target.boost === "nitro" || target.boost === "surge") target.boostUntil = r.t;
   by.hits++;
   surge(r, by, 1.3, 1);
-  fx(r, stun ? "stun" : "hit", target.lane, stun ? dur : 0.8);
+  fx(r, stun ? "stun" : "hit", target.lane, stun ? dur : 0.8, { b: by.lane });
   return true;
 }
 
@@ -501,7 +505,8 @@ export function stepRace(r: Race, dt: number) {
       continue;
     }
     if (t >= x.ready && t > 1.6 && !x.stun && Math.random() < 1 - Math.exp(-1.2 * dt)) {
-      if (!useAbility(r, x, lead)) x.ready = t + 0.6;
+      if (useAbility(r, x, lead)) fx(r, "cast", x.lane, 0.9);
+      else x.ready = t + 0.6;
     }
   }
 
@@ -525,10 +530,10 @@ export function stepRace(r: Race, dt: number) {
 // 화면 빠르기: 1등이 들어오기 직전은 느린 화면, 시상대가 정해지면 빨리 감기.
 export function timeScale(r: Race) {
   const live = running(r);
-  if (!live.length) return 1;
+  if (!live.length) return SPEED;
   const front = Math.max(...live.map(x => x.p));
-  if (!r.order.length) return front > 0.94 ? 0.55 : 1;
-  return r.order.length < 3 ? 1.5 : 2.8;
+  if (!r.order.length) return SPEED * (front > 0.94 ? 0.55 : 1);
+  return SPEED * (r.order.length < 3 ? 1.5 : 2.8);
 }
 
 export function finished(r: Race) {

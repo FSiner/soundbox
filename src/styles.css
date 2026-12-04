@@ -771,7 +771,8 @@ input[type="range"].bar::-moz-range-progress {
   color: #fff;
   -webkit-text-stroke: 3px #000;
   paint-order: stroke fill;
-  animation: race-float 0.8s ease-out both;
+  animation: race-float 0.9s ease-out both;
+  z-index: 2;
 }
 .race-pop-text.is-hit { color: #ff6b6b; }
 .race-pop-text.is-stun { color: #3cf0ff; }
@@ -813,6 +814,285 @@ input[type="range"].bar::-moz-range-progress {
   stroke-width: 1.5;
   filter: drop-shadow(0 0 6px #ff7ad9);
 }
+/* 능력을 쓰는 순간 레이서 둘레에 서는 효과. 능력마다 모양이 다르다(--s = 레이서 지름). */
+.race-cast,
+.race-cast::before,
+.race-cast::after,
+.race-cast > i {
+  position: absolute;
+  pointer-events: none;
+}
+.race-cast {
+  left: 50%;
+  top: 50%;
+  width: calc(var(--s) * 2.8);
+  height: calc(var(--s) * 2.8);
+  margin: calc(var(--s) * -1.4) 0 0 calc(var(--s) * -1.4);
+  --c: #fff;
+}
+.race-cast::before,
+.race-cast::after,
+.race-cast > i {
+  content: "";
+  inset: 0;
+  border-radius: 50%;
+  animation: race-cast-ring 0.9s ease-out both;
+}
+.race-cast > i { display: none; }
+@keyframes race-cast-ring {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.6); opacity: 0; }
+}
+@keyframes race-cast-spin {
+  from { transform: scale(0.4) rotate(0); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: scale(1.5) rotate(540deg); opacity: 0; }
+}
+@keyframes race-cast-pillar {
+  from { transform: scaleY(0) scaleX(1.4); opacity: 1; }
+  25% { transform: scaleY(1) scaleX(1); opacity: 1; }
+  to { transform: scaleY(1.1) scaleX(0.2); opacity: 0; }
+}
+@keyframes race-cast-in {
+  from { transform: scale(2.4) rotate(0); opacity: 0; }
+  30% { opacity: 1; }
+  80% { transform: scale(0.6) rotate(180deg); opacity: 1; }
+  to { transform: scale(0.3) rotate(220deg); opacity: 0; }
+}
+@keyframes race-cast-flicker {
+  0%, 100% { opacity: 0; }
+  10%, 30%, 50%, 70% { opacity: 1; }
+  20%, 40%, 60% { opacity: 0.3; }
+}
+/* 강철 구 회전: 은빛 나선이 겹겹이 돈다 */
+.race-cast.is-shot::before,
+.race-cast.is-shot::after {
+  background: conic-gradient(from 0deg, transparent, #fff 10%, transparent 25%, #dfe6ea 50%, transparent 65%, #fff 80%, transparent);
+  mask: radial-gradient(closest-side, transparent 58%, #000 62% 78%, transparent 82%);
+  animation: race-cast-spin 0.9s ease-out both;
+}
+.race-cast.is-shot::after { animation-direction: reverse; inset: 18%; }
+/* 터스크: 분홍 손톱 별이 회전하며 튄다 */
+.race-cast.is-tusk > i {
+  display: block;
+  inset: 12%;
+  border-radius: 0;
+  background: radial-gradient(closest-side, #fff, #ff7ad9 60%, transparent);
+  clip-path: polygon(50% 0, 58% 38%, 100% 50%, 58% 62%, 50% 100%, 42% 62%, 0 50%, 42% 38%);
+  animation: race-cast-spin 0.9s ease-out both;
+}
+.race-cast.is-tusk::before { border: 3px dotted #ff7ad9; box-shadow: 0 0 18px #ff7ad9; }
+.race-cast.is-tusk::after { display: none; }
+/* D4C: 보라색 문 두 짝이 열리고 깃발 줄무늬가 솟는다 */
+.race-cast.is-d4c::before,
+.race-cast.is-d4c::after {
+  border-radius: 4px;
+  inset: -90% 44% 20%;
+  background: repeating-linear-gradient(to bottom, #a98bff 0 8px, #2a1460 8px 14px);
+  box-shadow: 0 0 24px #a98bff;
+  animation: race-door-l 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.race-cast.is-d4c::after { animation-name: race-door-r; }
+.race-cast.is-d4c > i {
+  display: block;
+  border-radius: 0;
+  inset: -90% 20% 20%;
+  background: linear-gradient(to top, color-mix(in srgb, #a98bff 55%, transparent), transparent);
+  animation: race-cast-pillar 0.9s ease-out both;
+}
+@keyframes race-door-l {
+  from { transform: translateX(0); opacity: 1; }
+  40% { transform: translateX(-160%); opacity: 1; }
+  to { transform: translateX(-200%); opacity: 0; }
+}
+@keyframes race-door-r {
+  from { transform: translateX(0); opacity: 1; }
+  40% { transform: translateX(160%); opacity: 1; }
+  to { transform: translateX(200%); opacity: 0; }
+}
+/* 황금 회전: 하늘로 솟는 금빛 기둥과 빛살 */
+.race-cast.is-gold::before {
+  border-radius: 999px;
+  inset: -220% 25% 30%;
+  transform-origin: 50% 100%;
+  background: linear-gradient(to top, #fff, #ffd24a 30%, color-mix(in srgb, #ffd24a 30%, transparent) 80%, transparent);
+  box-shadow: 0 0 40px #ffcf4a, 0 0 80px #ffcf4a;
+  animation: race-cast-pillar 0.9s ease-out both;
+}
+.race-cast.is-gold::after {
+  inset: -40%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, #ffd24a 85%, transparent) 0 6deg, transparent 6deg 24deg);
+  mask: radial-gradient(closest-side, #000 30%, transparent 75%);
+  animation: race-cast-spin 0.9s ease-out both;
+}
+/* 산데비스탄: 초록 잔상 고리와 가로 주사선 */
+.race-cast.is-sandy::before {
+  border: 4px solid #5dffb0;
+  box-shadow: 0 0 30px #5dffb0, inset 0 0 30px #5dffb0;
+  animation: race-cast-ring 0.9s ease-out both;
+}
+.race-cast.is-sandy::after {
+  border-radius: 0;
+  inset: 20% 30% 20% -260%;
+  background: repeating-linear-gradient(to bottom, transparent 0 4px, color-mix(in srgb, #5dffb0 80%, transparent) 4px 6px);
+  mask: linear-gradient(to right, transparent, #000);
+  animation: race-cast-flicker 0.9s steps(1) both;
+}
+/* 퀵핵: 돌아가는 사각 조준틀과 깜빡이는 데이터 칸 */
+.race-cast.is-hack::before {
+  border-radius: 0;
+  inset: 10%;
+  border: 3px solid #3cf0ff;
+  box-shadow: 0 0 16px #3cf0ff;
+  animation: race-cast-in 0.9s ease-out both;
+}
+.race-cast.is-hack::after {
+  border-radius: 0;
+  inset: -20%;
+  background:
+    repeating-linear-gradient(to right, transparent 0 9px, color-mix(in srgb, #3cf0ff 70%, transparent) 9px 13px),
+    repeating-linear-gradient(to bottom, transparent 0 9px, color-mix(in srgb, #ff2bd6 60%, transparent) 9px 12px);
+  mask: radial-gradient(closest-side, #000 40%, transparent);
+  animation: race-cast-flicker 0.9s steps(1) both;
+}
+/* 광학 위장: 투명한 물결이 번진다 */
+.race-cast.is-cloak::before,
+.race-cast.is-cloak::after {
+  background: radial-gradient(closest-side, transparent 50%, color-mix(in srgb, #9fd4ff 70%, transparent) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+.race-cast.is-cloak::after { animation-delay: 0.2s; }
+/* 레일건: 붉은 고리가 조여 들고 조준선이 선다 */
+.race-cast.is-rail::before {
+  border: 4px dashed #ff4d6d;
+  box-shadow: 0 0 20px #ff4d6d;
+  animation: race-cast-in 0.9s ease-in both;
+}
+.race-cast.is-rail::after {
+  border-radius: 0;
+  background:
+    linear-gradient(#ff4d6d, #ff4d6d) 50% 0 / 3px 100% no-repeat,
+    linear-gradient(#ff4d6d, #ff4d6d) 0 50% / 100% 3px no-repeat;
+  filter: drop-shadow(0 0 6px #ff4d6d);
+  animation: race-cast-in 0.9s ease-in both;
+}
+/* 연쇄 번개: 노란 가시가 번쩍인다 */
+.race-cast.is-chain::before {
+  inset: -30%;
+  background: repeating-conic-gradient(from 10deg, #fffbe0 0 2deg, transparent 2deg 16deg, #ffe14d 16deg 19deg, transparent 19deg 33deg);
+  mask: radial-gradient(closest-side, #000 25%, transparent 80%);
+  animation: race-cast-flicker 0.9s steps(1) both;
+}
+.race-cast.is-chain::after { border: 3px solid #ffe14d; box-shadow: 0 0 22px #ffe14d; }
+/* EMP: 파란 충격파가 세 겹으로 크게 퍼진다 */
+.race-cast.is-emp::before,
+.race-cast.is-emp::after,
+.race-cast.is-emp > i {
+  display: block;
+  border: 5px solid #7ab8ff;
+  box-shadow: 0 0 30px #7ab8ff, inset 0 0 20px #7ab8ff;
+  animation: race-emp 0.9s ease-out both;
+}
+.race-cast.is-emp::after { animation-delay: 0.12s; border-color: #fff; }
+.race-cast.is-emp > i { animation-delay: 0.24s; }
+@keyframes race-emp {
+  from { transform: scale(0.2); opacity: 1; }
+  to { transform: scale(3); opacity: 0; }
+}
+/* 반사막: 육각 수정이 번쩍 */
+.race-cast.is-mirror::before {
+  border-radius: 0;
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+  background: linear-gradient(135deg, #fff, color-mix(in srgb, #c8f2ff 50%, transparent) 50%, #fff);
+  animation: race-cast-ring 0.9s ease-out both;
+}
+.race-cast.is-mirror::after { display: none; }
+/* 중력 우물: 보라 소용돌이가 빨려 든다 */
+.race-cast.is-well::before {
+  inset: -30%;
+  background: repeating-conic-gradient(from 0deg, #b06bff 0 12deg, #1a0630 12deg 30deg);
+  mask: radial-gradient(closest-side, transparent 10%, #000 30%, transparent 85%);
+  animation: race-cast-in 0.9s ease-in both;
+}
+.race-cast.is-well::after { background: radial-gradient(closest-side, #000 30%, transparent); animation: race-cast-in 0.9s ease-in both; }
+/* 화염 궤적: 불기둥이 솟는다 */
+.race-cast.is-fire::before {
+  border-radius: 50% 50% 30% 30%;
+  inset: -160% 15% 10%;
+  transform-origin: 50% 100%;
+  background: radial-gradient(60% 80% at 50% 100%, #fff, #ffd36b 25%, #ff7a2f 55%, transparent 75%);
+  filter: drop-shadow(0 0 16px #ff7a2f);
+  animation: race-cast-pillar 0.9s ease-out both, race-flicker 0.12s steps(2) infinite;
+}
+.race-cast.is-fire::after { border: 3px solid #ff7a2f; box-shadow: 0 0 22px #ff4d1a; }
+/* 포털: 하늘빛 타원 문이 돈다 */
+.race-cast.is-portal::before,
+.race-cast.is-portal::after {
+  inset: -10% 20%;
+  border: 5px dashed #4dd6ff;
+  box-shadow: 0 0 24px #4dd6ff, inset 0 0 24px #4dd6ff;
+  animation: race-portal 0.9s ease-out both;
+}
+.race-cast.is-portal::after { inset: 10% 32%; border-style: solid; border-color: #fff; animation-direction: reverse; }
+@keyframes race-portal {
+  from { transform: scaleY(0) rotate(0); opacity: 1; }
+  30% { transform: scaleY(1) rotate(120deg); opacity: 1; }
+  to { transform: scaleY(1.2) rotate(360deg); opacity: 0; }
+}
+/* 시간 되감기: 분홍 시계 바늘이 거꾸로 돈다 */
+.race-cast.is-rewind::before {
+  border: 4px solid #ff9ec7;
+  background: repeating-conic-gradient(from 0deg, #ff9ec7 0 2deg, transparent 2deg 30deg);
+  mask: radial-gradient(closest-side, transparent 78%, #000 80%);
+  box-shadow: 0 0 22px #ff9ec7;
+  animation: race-cast-ring 0.9s ease-out both;
+}
+.race-cast.is-rewind::after {
+  inset: 15% 48% 50%;
+  border-radius: 3px;
+  background: #fff;
+  transform-origin: 50% 100%;
+  animation: race-hand 0.9s linear both;
+}
+@keyframes race-hand {
+  from { transform: rotate(0); opacity: 1; }
+  80% { opacity: 1; }
+  to { transform: rotate(-1080deg); opacity: 0; }
+}
+/* 니트로: 뒤로 뿜는 불꽃 */
+.race-cast.is-nitro::before {
+  border-radius: 0;
+  inset: 25% 50% 25% -150%;
+  background: linear-gradient(to left, #fff, #ffd36b 20%, #ff9b3d 50%, transparent);
+  clip-path: polygon(100% 20%, 0 50%, 100% 80%);
+  filter: drop-shadow(0 0 12px #ff9b3d);
+  animation: race-cast-flicker 0.9s steps(1) both;
+}
+.race-cast.is-nitro::after { border: 3px solid #ff9b3d; }
+.race-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+}
+.race-label > span {
+  position: static !important;
+  display: block;
+}
+.race-cast-name {
+  white-space: nowrap;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  -webkit-text-stroke: 4px #05080c;
+  paint-order: stroke fill;
+  text-shadow: 0 0 14px currentColor;
+  animation: race-name 1s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  z-index: 2;
+}
+@keyframes race-name {
+  from { transform: translateY(8px) scale(2); opacity: 0; }
+  18% { transform: translateY(0) scale(1); opacity: 1; }
+  75% { transform: translateY(-6px); opacity: 1; }
+  to { transform: translateY(-16px); opacity: 0; }
+}
 /* 산데비스탄: 세상이 초록빛으로 가라앉고 주사선이 흐른다 */
 .race-sandy-veil {
   position: absolute;
@@ -823,7 +1103,7 @@ input[type="range"].bar::-moz-range-progress {
     radial-gradient(closest-side, transparent 55%, color-mix(in srgb, #003b22 70%, transparent));
   mix-blend-mode: screen;
   box-shadow: inset 0 0 80px color-mix(in srgb, #5dffb0 45%, transparent);
-  animation: race-veil 1.2s ease-out both;
+  animation: race-veil 0.85s ease-out both;
 }
 @keyframes race-veil {
   from { opacity: 0; }
@@ -836,7 +1116,8 @@ input[type="range"].bar::-moz-range-progress {
   position: absolute;
   inset: 0;
   display: grid;
-  align-items: center;
+  align-items: start;
+  padding-top: 4%;
   pointer-events: none;
   animation: race-cutin-bg 1.05s ease-out both;
 }
@@ -852,8 +1133,9 @@ input[type="range"].bar::-moz-range-progress {
   transform: skewY(-4deg);
   background:
     repeating-linear-gradient(-60deg, transparent 0 18px, color-mix(in srgb, #fff 7%, transparent) 18px 22px),
-    linear-gradient(to right, color-mix(in srgb, var(--c) 85%, #000), color-mix(in srgb, #05080c 92%, transparent) 60%);
+    linear-gradient(to right, color-mix(in srgb, var(--c) 85%, #000), color-mix(in srgb, #05080c 80%, transparent) 45%, transparent 90%);
   border-block: 3px solid var(--c);
+  border-image: linear-gradient(to right, var(--c) 50%, transparent) 1;
   box-shadow: 0 0 40px color-mix(in srgb, var(--c) 60%, transparent);
   animation: race-cutin 1.05s cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
@@ -904,5 +1186,5 @@ input[type="range"].bar::-moz-range-progress {
   transition: transform 0.2s;
 }
 @media (prefers-reduced-motion: reduce) {
-  .race-call, .race-slow, .race-count, .race-pop, .race-place, .race-area, .race-hover, .race-aura, .race-pop-text, .race-place-tag, .race-sandy-veil, .race-cutin, .race-cutin-band { animation: none !important; }
+  .race-call, .race-slow, .race-count, .race-pop, .race-place, .race-area, .race-hover, .race-aura, .race-pop-text, .race-place-tag, .race-cast, .race-cast::before, .race-cast::after, .race-cast > i, .race-cast-name, .race-sandy-veil, .race-cutin, .race-cutin-band { animation: none !important; }
 }

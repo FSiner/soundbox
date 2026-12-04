@@ -30,6 +30,7 @@ import {
   ABILITY_IDS,
   GROUP_NAME,
   REAL_LIMIT,
+  SPEED,
   STAGE_M,
   ZONES,
   createRace,
@@ -270,8 +271,12 @@ export function Ball({ song, lane, size, spin = 0, style, className = "" }: { so
 }
 
 // 화면을 흔들고 번쩍이게 하는 효과의 세기
-const QUAKE: Partial<Record<Fx["kind"], number>> = { rail: 9, emp: 11, chain: 6, rewind: 7, swap: 6, portal: 4, hit: 2.5, stun: 3 };
+const QUAKE: Partial<Record<Fx["kind"], number>> = { rail: 14, emp: 16, chain: 9, rewind: 9, swap: 9, portal: 5, hit: 4, stun: 5 };
+// 능력을 쓰는 순간의 흔들림(0 이면 흔들지 않음)
+const CAST_QUAKE: Record<AbilityId, number> = { shot: 4, tusk: 6, d4c: 8, gold: 12, sandy: 10, hack: 4, cloak: 0, rail: 6, chain: 5, emp: 6, mirror: 0, well: 7, fire: 6, portal: 5, rewind: 8, nitro: 6 };
 const POP: Partial<Record<Fx["kind"], string>> = { hit: "충격!", stun: "시스템 정지", miss: "빗나감", block: "반사!" };
+// 맞았을 때 뜨는 말: 무엇에 맞았는지에 따라
+const HIT_WORD: Partial<Record<AbilityId, string>> = { shot: "회전에 휘말림!", tusk: "관통!", rail: "직격!", chain: "감전!", emp: "방전!", hack: "시스템 정지", mirror: "되돌아옴!" };
 
 function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]; counting: boolean; onGo: () => void; onFinish: (r: Race) => void }) {
   const [count, setCount] = useState(3);
@@ -368,6 +373,16 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
   const cx = (p: number) => xOf(p) + ball / 2; // 레이서 가운데
   const nose = (p: number) => xOf(p) + ball;
   const cy = (lane: number) => HEAD + lane * laneH + laneH / 2;
+  // 바닥 위 한 점이 화면 어디에 보이는지(글자는 3D 밖에 띄워야 앞 레인에 가려지지 않는다)
+  const planeTop = box.h - 10 - PH;
+  const proj = (x: number, y: number) => {
+    const dy = y - PH;
+    const X = 12 + x;
+    const Y = planeTop + PH + dy * Math.cos(rad);
+    const Z = dy * Math.sin(rad);
+    const k = persp / (persp - Z);
+    return { x: box.w / 2 + (X - box.w / 2) * k, y: Y * k, k };
+  };
 
   const front = Math.max(...rs.map(x => (x.place ? 1 : x.p)));
   const zi = zoneIndex(Math.min(0.999, front));
@@ -380,18 +395,19 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
   const shownT = Math.floor(realT.current);
   const world = t < r.worldUntil;
   const lastCut = r.cuts[r.cuts.length - 1];
-  const cutOn = lastCut && t - lastCut.t < 1.05 ? lastCut : null;
+  const cutOn = lastCut && t - lastCut.t < 1.05 * SPEED ? lastCut : null;
 
   // 흔들림·번쩍임: 방금 터진 큰 효과일수록 세게.
   let quake = 0;
   let flash: { color: string; a: number } | null = null;
   for (const f of r.fx) {
-    const q = QUAKE[f.kind];
+    const q = f.kind === "cast" ? CAST_QUAKE[rs[f.a].ability] : QUAKE[f.kind];
     if (!q) continue;
-    const age = t - f.t0;
-    quake = Math.max(quake, q * Math.max(0, 1 - age / 0.35));
-    const a = Math.max(0, 0.42 * (1 - age / 0.28)) * (q >= 6 ? 1 : 0.35);
-    if (a > (flash?.a ?? 0)) flash = { color: f.kind === "hit" ? "#ff4d4d" : f.kind === "stun" ? "#3cf0ff" : ABILITY[rs[f.a].ability].color, a };
+    const age = (t - f.t0) / SPEED; // 실제로 지난 시간
+    quake = Math.max(quake, q * Math.max(0, 1 - age / 0.4));
+    const a = Math.max(0, 0.5 * (1 - age / 0.3)) * (q >= 8 ? 1 : 0.4);
+    const by = (f.kind === "hit" || f.kind === "stun") && f.b !== undefined ? f.b : f.a;
+    if (a > (flash?.a ?? 0)) flash = { color: ABILITY[rs[by].ability].color, a };
   }
   const shake = quake ? `translate(${(Math.sin(t * 97) * quake).toFixed(1)}px, ${(Math.cos(t * 83) * quake * 0.6).toFixed(1)}px)` : undefined;
 
@@ -406,13 +422,14 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3 md:px-6">
         <p className="flex items-baseline gap-2">
-          <span key={zi} className="race-call text-xs font-bold" style={{ color: zone.glow }}>
+          <span key={zi} className="race-call shrink-0 text-xs font-bold" style={{ color: zone.glow }}>
             구간 {zi + 1} / {ZONES.length}
           </span>
-          <span className="text-lg font-black tracking-tight md:text-xl">{zone.name}</span>
+          <span className="whitespace-nowrap text-lg font-black tracking-tight md:text-xl">{zone.name}</span>
         </p>
         <p className="text-sm tabular-nums text-deck-mute">
-          선두까지 남은 거리 <b className="text-white">{leftM.toLocaleString()}m</b>
+          <span className="hidden sm:inline">선두까지 남은 거리 </span>
+          <b className="text-white">{leftM.toLocaleString()}m</b>
         </p>
         <p className="text-sm tabular-nums text-deck-mute">
           {Math.floor(shownT / 60)}:{String(shownT % 60).padStart(2, "0")}
@@ -495,7 +512,7 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   const slowed = t < x.slowUntil && !x.place;
                   const boosted = t < x.boostUntil && !x.place;
                   const cloaked = t < x.cloakUntil && !x.place;
-                  const pop = [...r.fx].reverse().find(f => f.a === x.lane && POP[f.kind]);
+                  const cast = [...r.fx].reverse().find(f => f.a === x.lane && f.kind === "cast");
                   const Icon = ABILITY_ICON[x.ability];
                   const ab = ABILITY[x.ability];
                   const ghosts = boosted && (x.boost === "sandy" || x.boost === "gold" || x.boost === "nitro") ? x.hist.slice(-7, -1) : [];
@@ -514,6 +531,7 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                           style={{ transform: `rotateX(${-TILT}deg)`, "--c": ab.color } as CSSProperties}
                         >
                           <div className="race-hover">
+                            {cast && <span key={cast.id} className={`race-cast is-${x.ability}`} style={{ "--s": `${ball}px` } as CSSProperties} aria-hidden><i /></span>}
                             {boosted && x.boost !== "surge" && x.boost !== "cloak" && <span className={`race-aura is-${x.boost}`} style={{ inset: -ball * 0.22 }} />}
                             <Ball song={x.song} lane={x.lane} size={ball} spin={x.p * 2600} />
                             {x.charge && <span className="race-mirror" style={{ inset: -ball * 0.16 }} />}
@@ -521,11 +539,6 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                           {!x.place && laneH >= 22 && (
                             <span className="race-chip" style={{ color: ab.color }} title={ab.name}>
                               <Icon size={Math.max(9, Math.min(13, ball * 0.3))} aria-hidden />
-                            </span>
-                          )}
-                          {pop && (
-                            <span key={pop.id} className={`race-pop-text is-${pop.kind}`} style={{ fontSize: Math.max(10, Math.min(18, ball * 0.36)) }}>
-                              {POP[pop.kind]}
                             </span>
                           )}
                           {x.place > 0 && (
@@ -542,6 +555,34 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
             </div>
           </div>
 
+          <div className="pointer-events-none absolute inset-0" style={{ transform: shake }} aria-hidden>
+            {rs.map(x => {
+              if (x.place) return null;
+              const cast = [...r.fx].reverse().find(f => f.a === x.lane && f.kind === "cast");
+              const pop = cast ? null : [...r.fx].reverse().find(f => f.a === x.lane && POP[f.kind]);
+              if (!cast && !pop) return null;
+              const pt = proj(cx(x.p), cy(x.lane));
+              const at = { left: pt.x, top: pt.y - ball * 1.55 * pt.k } as CSSProperties;
+              if (cast) {
+                const ab = ABILITY[x.ability];
+                return (
+                  <span key={cast.id} className="race-label" style={at}>
+                    <span className="race-cast-name" style={{ fontSize: Math.max(15, Math.min(30, ball * 0.6 * pt.k)), color: ab.color }}>
+                      {ab.name}!
+                    </span>
+                  </span>
+                );
+              }
+              const by = pop!.b !== undefined && (pop!.kind === "hit" || pop!.kind === "stun") ? rs[pop!.b].ability : null;
+              return (
+                <span key={pop!.id} className="race-label" style={at}>
+                  <span className={`race-pop-text is-${pop!.kind}`} style={{ fontSize: Math.max(13, Math.min(24, ball * 0.48 * pt.k)), color: by ? ABILITY[by].color : undefined }}>
+                    {(by && HIT_WORD[by]) || POP[pop!.kind]}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
           {world && <div className="race-sandy-veil" aria-hidden />}
           {flash && <div className="pointer-events-none absolute inset-0" style={{ background: flash.color, opacity: flash.a, mixBlendMode: "screen" }} aria-hidden />}
           {cutOn && <CutIn key={cutOn.id} r={r} lane={cutOn.lane} ability={cutOn.ability} />}
@@ -609,16 +650,110 @@ function CutIn({ r, lane, ability }: { r: Race; lane: number; ability: AbilityId
   );
 }
 
-function zig(x1: number, y1: number, x2: number, y2: number, seed: number) {
+function zig(x1: number, y1: number, x2: number, y2: number, seed: number, amp = 9) {
   const pts = [`${x1},${y1}`];
-  const steps = 6;
+  const steps = 7;
   for (let i = 1; i < steps; i++) {
     const k = i / steps;
-    const j = Math.sin(seed * 13.7 + i * 7.3) * 9;
+    const j = Math.sin(seed * 13.7 + i * 7.3) * amp;
     pts.push(`${x1 + (x2 - x1) * k + j * 0.3},${y1 + (y2 - y1) * k + j}`);
   }
   pts.push(`${x2},${y2}`);
   return pts.join(" ");
+}
+
+function poly(x: number, y: number, n: number, r1: number, r2: number, turn = 0) {
+  const pts: string[] = [];
+  for (let i = 0; i < n * 2; i++) {
+    const rr = i % 2 ? r2 : r1;
+    const ang = (i / (n * 2)) * Math.PI * 2 + turn;
+    pts.push(`${(x + Math.cos(ang) * rr).toFixed(1)},${(y + Math.sin(ang) * rr).toFixed(1)}`);
+  }
+  return pts.join(" ");
+}
+
+// 맞은 자리의 모양: 무엇에 맞았는지에 따라 다르다.
+function Impact({ x, y, k, B, by, stun, seed }: { x: number; y: number; k: number; B: number; by: AbilityId; stun: boolean; seed: number }) {
+  const c = ABILITY[by].color;
+  const fade = 1 - k;
+  if (stun || by === "hack") {
+    return (
+      <g opacity={k < 0.85 ? 1 : fade / 0.15}>
+        <rect x={x - B * 0.9} y={y - B * 0.9} width={B * 1.8} height={B * 1.8} fill="none" stroke={c} strokeWidth={3} strokeDasharray={`${B * 0.5} ${B * 0.8}`} className="race-fx-glow" />
+        {Array.from({ length: 10 }, (_, i) => {
+          const on = Math.sin(seed + i * 3.1 + Math.floor(k * 14) * 1.7) > 0.1;
+          if (!on) return null;
+          const px = x + Math.sin(i * 2.3 + seed) * B * 1.1;
+          const py = y + Math.cos(i * 1.7 + seed) * B * 0.9;
+          return <rect key={i} x={px} y={py} width={B * 0.22} height={B * 0.14} fill={i % 3 ? c : "#ff2bd6"} />;
+        })}
+      </g>
+    );
+  }
+  switch (by) {
+    case "shot":
+      return (
+        <g opacity={fade}>
+          {[0, 1, 2].map(i => (
+            <circle key={i} cx={x} cy={y} r={B * (0.5 + i * 0.35 + k * 1.2)} fill="none" stroke={i ? "#dfe6ea" : "#fff"} strokeWidth={3 - i * 0.6} strokeDasharray={`${B * 0.6} ${B * 0.25}`} transform={`rotate(${(i % 2 ? -1 : 1) * k * 540} ${x} ${y})`} className="race-fx-glow" />
+          ))}
+        </g>
+      );
+    case "tusk":
+      return (
+        <g opacity={fade}>
+          <polygon points={poly(x, y, 6, B * (0.4 + k * 1.6), B * (0.15 + k * 0.5), k * 2)} fill={c} opacity={0.55} className="race-fx-glow" />
+          <polygon points={poly(x, y, 6, B * (0.25 + k), B * 0.1, -k * 2)} fill="#fff" />
+        </g>
+      );
+    case "rail":
+      return (
+        <g opacity={fade}>
+          <circle cx={x} cy={y} r={B * (0.6 + k * 2.4)} fill={c} opacity={0.3} />
+          <circle cx={x} cy={y} r={B * (0.4 + k * 1.8)} fill="none" stroke="#fff" strokeWidth={4} />
+          <path d={`M${x - B * 1.6} ${y - B * 1.6}L${x + B * 1.6} ${y + B * 1.6}M${x + B * 1.6} ${y - B * 1.6}L${x - B * 1.6} ${y + B * 1.6}`} stroke={c} strokeWidth={B * 0.22 * fade + 2} strokeLinecap="round" className="race-fx-glow" />
+        </g>
+      );
+    case "chain":
+      return (
+        <g opacity={k < 0.7 ? 1 : (1 - k) / 0.3}>
+          {Array.from({ length: 6 }, (_, i) => {
+            const ang = (i / 6) * Math.PI * 2 + seed;
+            const d = B * (0.9 + k * 0.9);
+            return <polyline key={i} points={zig(x, y, x + Math.cos(ang) * d, y + Math.sin(ang) * d, seed + i + Math.floor(k * 18), B * 0.18)} fill="none" stroke={i % 2 ? "#fffbe0" : c} strokeWidth={2.5} className="race-fx-glow" />;
+          })}
+        </g>
+      );
+    case "emp":
+      return (
+        <g opacity={fade}>
+          <circle cx={x} cy={y} r={B * (0.5 + k * 1.5)} fill="none" stroke={c} strokeWidth={5} className="race-fx-glow" />
+          <circle cx={x} cy={y} r={B * (0.3 + k)} fill="none" stroke="#fff" strokeWidth={2} />
+        </g>
+      );
+    case "mirror":
+      return (
+        <g opacity={fade}>
+          {Array.from({ length: 6 }, (_, i) => {
+            const ang = (i / 6) * Math.PI * 2;
+            const d = B * (0.3 + k * 1.8);
+            return <polygon key={i} points={poly(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 3, B * 0.28, B * 0.12, ang + k * 4)} fill={c} className="race-fx-glow" />;
+          })}
+        </g>
+      );
+    default:
+      return (
+        <g opacity={fade}>
+          <circle cx={x} cy={y} r={B * (0.5 + k * 1.5)} fill="none" stroke={c} strokeWidth={5} className="race-fx-glow" />
+          {Array.from({ length: 10 }, (_, i) => {
+            const ang = (i / 10) * Math.PI * 2 + seed;
+            const d0 = B * (0.4 + k * 0.7);
+            const d1 = B * (0.8 + k * 1.9);
+            return <line key={i} x1={x + Math.cos(ang) * d0} y1={y + Math.sin(ang) * d0} x2={x + Math.cos(ang) * d1} y2={y + Math.sin(ang) * d1} stroke="#ffe9a8" strokeWidth={3} strokeLinecap="round" />;
+          })}
+        </g>
+      );
+  }
 }
 
 function FxShape({ f, r, t, cx, cy, ball, laneH, run }: { f: Fx; r: Race; t: number; cx: (p: number) => number; cy: (l: number) => number; ball: number; laneH: number; run: number }) {
@@ -628,19 +763,44 @@ function FxShape({ f, r, t, cx, cy, ball, laneH, run }: { f: Fx; r: Race; t: num
   const ax = cx(a.p);
   const ay = cy(a.lane);
   const color = ABILITY[a.ability].color;
+  const B = Math.max(16, ball);
   switch (f.kind) {
+    case "cast": {
+      // 쓰는 순간 바닥에 퍼지는 고리. 능력마다 무늬가 다르다.
+      const dash: Partial<Record<AbilityId, string>> = { hack: "3 6", cloak: "1 8", chain: "14 4 2 4", tusk: "2 5", well: "20 6", portal: "10 10", rewind: "6 3" };
+      const big = ABILITY[a.ability].big ? 3.2 : 2.2;
+      if (a.ability === "nitro" || a.ability === "fire") {
+        return (
+          <g opacity={1 - k}>
+            {Array.from({ length: 7 }, (_, i) => {
+              const yy = ay + (i - 3) * B * 0.14;
+              const len = B * (1.5 + Math.sin(i * 1.9 + t * 30) * 0.6) * (0.5 + k);
+              return <line key={i} x1={ax - B * 0.4} y1={yy} x2={ax - B * 0.4 - len} y2={yy} stroke={i % 2 ? "#ffe08a" : color} strokeWidth={B * 0.12} strokeLinecap="round" className="race-fx-glow" />;
+            })}
+          </g>
+        );
+      }
+      return (
+        <g opacity={1 - k}>
+          <circle cx={ax} cy={ay} r={B * (0.6 + k * big)} fill={color} opacity={0.15} />
+          <circle cx={ax} cy={ay} r={B * (0.6 + k * big)} fill="none" stroke={color} strokeWidth={B * 0.14 * (1 - k) + 1.5} strokeDasharray={dash[a.ability]} className="race-fx-glow" />
+        </g>
+      );
+    }
     case "shot": {
       if (f.b === undefined) return null;
       const b = rs[f.b];
       const bx = cx(b.p);
       const by = cy(b.lane);
       const x = ax + (bx - ax) * k;
-      const y = ay + (by - ay) * k;
+      const y = ay + (by - ay) * k - Math.sin(k * Math.PI) * B * 0.8;
       return (
         <g>
-          <line x1={ax + (bx - ax) * Math.max(0, k - 0.3)} y1={ay + (by - ay) * Math.max(0, k - 0.3)} x2={x} y2={y} className="race-fx-trail" />
-          <circle cx={x} cy={y} r={Math.max(4, ball * 0.24)} className="race-fx-steel" />
-          <circle cx={x} cy={y} r={Math.max(6, ball * 0.36)} fill="none" stroke="#fff" strokeWidth={1.5} strokeDasharray="4 3" transform={`rotate(${k * 900} ${x} ${y})`} />
+          <path d={`M${ax} ${ay} Q${(ax + x) / 2} ${Math.min(ay, y) - B * 0.4} ${x} ${y}`} fill="none" stroke="#fff" strokeWidth={3} strokeDasharray="5 4" opacity={0.7} />
+          {[0, 1].map(i => (
+            <ellipse key={i} cx={x} cy={y} rx={B * (0.55 + i * 0.25)} ry={B * (0.25 + i * 0.1)} fill="none" stroke="#dfe6ea" strokeWidth={2} transform={`rotate(${k * 1080 * (i ? -1 : 1)} ${x} ${y})`} className="race-fx-glow" />
+          ))}
+          <circle cx={x} cy={y} r={B * 0.32} className="race-fx-steel" />
         </g>
       );
     }
@@ -651,10 +811,17 @@ function FxShape({ f, r, t, cx, cy, ball, laneH, run }: { f: Fx; r: Race; t: num
             const b = rs[l];
             const bx = cx(b.p);
             const by = cy(b.lane);
-            return [0, 0.1, 0.2].map(d => {
-              const q = Math.max(0, Math.min(1, (k - d) * 1.5));
+            return [0, 0.1, 0.2, 0.3].map(d => {
+              const q = Math.max(0, Math.min(1, (k - d) * 1.6));
               if (q <= 0 || q >= 1) return null;
-              return <circle key={`${l}-${d}`} cx={ax + (bx - ax) * q} cy={ay + (by - ay) * q} r={Math.max(3, ball * 0.15)} className="race-fx-nail" />;
+              const x = ax + (bx - ax) * q;
+              const y = ay + (by - ay) * q;
+              return (
+                <g key={`${l}-${d}`}>
+                  <line x1={ax + (bx - ax) * Math.max(0, q - 0.25)} y1={ay + (by - ay) * Math.max(0, q - 0.25)} x2={x} y2={y} stroke={color} strokeWidth={B * 0.1} strokeLinecap="round" opacity={0.6} className="race-fx-glow" />
+                  <polygon points={poly(x, y, 4, B * 0.3, B * 0.1, q * 20)} className="race-fx-nail" />
+                </g>
+              );
             });
           })}
         </g>
@@ -662,21 +829,53 @@ function FxShape({ f, r, t, cx, cy, ball, laneH, run }: { f: Fx; r: Race; t: num
     case "rail": {
       if (f.b === undefined) return null;
       const b = rs[f.b];
-      const w = Math.max(3, ball * 0.4) * (1 - k);
+      const w = B * 0.5 * (1 - k * 0.8);
+      const ex = cx(b.p) + B * 6;
+      const ey = cy(b.lane) + ((cy(b.lane) - ay) / Math.max(1, cx(b.p) - ax)) * B * 6;
       return (
         <g>
-          <line x1={ax} y1={ay} x2={cx(b.p) + ball * 3} y2={cy(b.lane)} stroke={color} strokeWidth={w * 2.4} strokeLinecap="round" opacity={0.45} className="race-fx-glow" />
-          <line x1={ax} y1={ay} x2={cx(b.p) + ball * 3} y2={cy(b.lane)} stroke="#fff" strokeWidth={w} strokeLinecap="round" />
-          <circle cx={cx(b.p)} cy={cy(b.lane)} r={ball * (0.5 + k * 1.4)} fill="none" stroke={color} strokeWidth={3} opacity={1 - k} />
+          <line x1={ax} y1={ay} x2={ex} y2={ey} stroke={color} strokeWidth={w * 3.2} strokeLinecap="round" opacity={0.45 * (1 - k)} className="race-fx-glow" />
+          <line x1={ax} y1={ay} x2={ex} y2={ey} stroke={color} strokeWidth={w * 1.6} strokeLinecap="round" opacity={1 - k * 0.5} />
+          <line x1={ax} y1={ay} x2={ex} y2={ey} stroke="#fff" strokeWidth={w * 0.6} strokeLinecap="round" />
+          <circle cx={ax} cy={ay} r={B * (0.8 - k * 0.4)} fill="#fff" opacity={1 - k} />
         </g>
       );
     }
     case "charge":
-      return <circle cx={ax} cy={ay} r={ball * (1.2 - k * 0.7)} fill="none" stroke={color} strokeWidth={2 + k * 4} strokeDasharray="6 4" opacity={0.4 + k * 0.6} className="race-fx-glow" />;
+      return (
+        <g>
+          <circle cx={ax} cy={ay} r={B * (1.8 - k * 1.2)} fill="none" stroke={color} strokeWidth={2 + k * 5} strokeDasharray="8 5" transform={`rotate(${k * 360} ${ax} ${ay})`} opacity={0.4 + k * 0.6} className="race-fx-glow" />
+          {Array.from({ length: 10 }, (_, i) => {
+            const ang = (i / 10) * Math.PI * 2;
+            const d = B * 2.2 * (1 - k);
+            return <circle key={i} cx={ax + Math.cos(ang) * d} cy={ay + Math.sin(ang) * d} r={B * 0.08} fill="#fff" />;
+          })}
+          <line x1={ax} y1={ay - B * 1.4} x2={ax} y2={ay + B * 1.4} stroke={color} strokeWidth={2} opacity={k} />
+          <line x1={ax - B * 1.4} y1={ay} x2={ax + B * 1.4} y2={ay} stroke={color} strokeWidth={2} opacity={k} />
+        </g>
+      );
     case "hack": {
       if (f.b === undefined) return null;
       const b = rs[f.b];
-      return <line x1={ax} y1={ay} x2={cx(b.p)} y2={cy(b.lane)} stroke={color} strokeWidth={2} strokeDasharray="2 4 10 4" strokeDashoffset={-k * 80} opacity={1 - k * 0.6} className="race-fx-glow" />;
+      const bx = cx(b.p);
+      const by = cy(b.lane);
+      return (
+        <g opacity={1 - k * 0.5}>
+          <line x1={ax} y1={ay} x2={bx} y2={by} stroke={color} strokeWidth={3} strokeDasharray="2 4 12 4" strokeDashoffset={-k * 120} className="race-fx-glow" />
+          {[0, 0.33, 0.66].map(d => {
+            const q = (k * 2 + d) % 1;
+            return <rect key={d} x={ax + (bx - ax) * q - B * 0.12} y={ay + (by - ay) * q - B * 0.12} width={B * 0.24} height={B * 0.24} fill={color} />;
+          })}
+          <path
+            d={`M${bx - B} ${by - B * 0.5}V${by - B}H${bx - B * 0.5}M${bx + B * 0.5} ${by - B}H${bx + B}V${by - B * 0.5}M${bx + B} ${by + B * 0.5}V${by + B}H${bx + B * 0.5}M${bx - B * 0.5} ${by + B}H${bx - B}V${by + B * 0.5}`}
+            fill="none"
+            stroke={color}
+            strokeWidth={3}
+            transform={`translate(${bx} ${by}) scale(${1.6 - k * 0.6}) translate(${-bx} ${-by})`}
+            className="race-fx-glow"
+          />
+        </g>
+      );
     }
     case "chain": {
       const list = f.list ?? [];
@@ -686,11 +885,15 @@ function FxShape({ f, r, t, cx, cy, ball, laneH, run }: { f: Fx; r: Race; t: num
         <g opacity={k < 0.7 ? 1 : (1 - k) / 0.3}>
           {pts.slice(0, shown).map((p0, i) => {
             const p1 = pts[i + 1];
-            const s = zig(cx(p0.p), cy(p0.lane), cx(p1.p), cy(p1.lane), f.id + i + Math.floor(t * 20));
+            const seed = f.id + i + Math.floor(t * 24);
+            const s = zig(cx(p0.p), cy(p0.lane), cx(p1.p), cy(p1.lane), seed, B * 0.35);
+            const s2 = zig(cx(p0.p), cy(p0.lane), cx(p1.p), cy(p1.lane), seed + 5, B * 0.5);
             return (
               <g key={i}>
-                <polyline points={s} fill="none" stroke={color} strokeWidth={6} opacity={0.5} className="race-fx-glow" />
-                <polyline points={s} fill="none" stroke="#fffbe0" strokeWidth={2} />
+                <polyline points={s} fill="none" stroke={color} strokeWidth={B * 0.3} opacity={0.45} className="race-fx-glow" />
+                <polyline points={s2} fill="none" stroke={color} strokeWidth={1.5} opacity={0.8} />
+                <polyline points={s} fill="none" stroke="#fffbe0" strokeWidth={3} />
+                <circle cx={cx(p1.p)} cy={cy(p1.lane)} r={B * 0.6} fill={color} opacity={0.35} />
               </g>
             );
           })}
@@ -699,73 +902,115 @@ function FxShape({ f, r, t, cx, cy, ball, laneH, run }: { f: Fx; r: Race; t: num
     }
     case "emp": {
       const x0 = cx(f.p ?? a.p);
-      const R = 0.04 * run + ball;
+      const R = 0.04 * run + B * 2;
       return (
         <g>
-          <circle cx={x0} cy={ay} r={R * k} fill={color} opacity={0.18 * (1 - k)} />
-          <circle cx={x0} cy={ay} r={R * k} fill="none" stroke={color} strokeWidth={4 * (1 - k) + 1} className="race-fx-glow" />
-          <circle cx={x0} cy={ay} r={R * k * 0.7} fill="none" stroke="#fff" strokeWidth={1.5} opacity={1 - k} />
+          <circle cx={x0} cy={ay} r={R * Math.min(1, k * 1.4)} fill={color} opacity={0.22 * (1 - k)} />
+          {[0, 0.15, 0.3].map(d => {
+            const q = Math.max(0, Math.min(1, (k - d) / 0.7));
+            if (!q) return null;
+            return <circle key={d} cx={x0} cy={ay} r={R * q} fill="none" stroke={d ? "#fff" : color} strokeWidth={(B * 0.18 + 2) * (1 - q)} opacity={1 - q * 0.6} className="race-fx-glow" />;
+          })}
+          {Array.from({ length: 8 }, (_, i) => {
+            const ang = (i / 8) * Math.PI * 2 + f.id;
+            const d = R * Math.min(1, k * 1.4);
+            return <polyline key={i} points={zig(x0, ay, x0 + Math.cos(ang) * d, ay + Math.sin(ang) * d, f.id + i + Math.floor(t * 20), B * 0.2)} fill="none" stroke="#cfe4ff" strokeWidth={2} opacity={1 - k} />;
+          })}
         </g>
       );
     }
     case "swap": {
       if (f.b === undefined) return null;
       const b = rs[f.b];
-      const r0 = ball * (0.7 + k * 1.2);
+      const bx = cx(b.p);
+      const by = cy(b.lane);
+      const open = Math.sin(Math.min(1, k * 1.3) * Math.PI);
       return (
-        <g opacity={1 - k}>
-          <circle cx={ax} cy={ay} r={r0} fill="none" stroke={color} strokeWidth={3} className="race-fx-glow" />
-          <circle cx={cx(b.p)} cy={cy(b.lane)} r={r0} fill="none" stroke={color} strokeWidth={3} className="race-fx-glow" />
-          <path d={`M${ax} ${ay} Q${(ax + cx(b.p)) / 2} ${Math.min(ay, cy(b.lane)) - laneH * 1.5} ${cx(b.p)} ${cy(b.lane)}`} fill="none" stroke={color} strokeWidth={2} strokeDasharray="5 5" />
+        <g opacity={1 - k * 0.8}>
+          {[
+            [ax, ay],
+            [bx, by],
+          ].map(([x, y], i) => (
+            <g key={i}>
+              <rect x={x - B * 0.15 - B * 0.7 * open} y={y - B * 1.2} width={B * 0.3} height={B * 2.4} rx={3} fill={color} opacity={0.8} className="race-fx-glow" />
+              <rect x={x - B * 0.15 + B * 0.7 * open} y={y - B * 1.2} width={B * 0.3} height={B * 2.4} rx={3} fill={color} opacity={0.8} className="race-fx-glow" />
+              <rect x={x - B * 0.7 * open} y={y - B * 1.2} width={B * 1.4 * open} height={B * 2.4} fill={color} opacity={0.18} />
+            </g>
+          ))}
+          <path d={`M${ax} ${ay} Q${(ax + bx) / 2} ${Math.min(ay, by) - laneH * 1.8} ${bx} ${by}`} fill="none" stroke={color} strokeWidth={3} strokeDasharray="6 6" strokeDashoffset={-k * 60} />
         </g>
       );
     }
     case "portal": {
       const p0 = cx(f.p ?? a.p);
       const p1 = cx(f.p2 ?? a.p);
+      const ry = B * (0.6 + Math.min(1, k * 3) * 0.8);
       return (
         <g opacity={1 - k}>
-          <ellipse cx={p0} cy={ay} rx={ball * 0.5} ry={ball * (0.4 + k)} fill="none" stroke={color} strokeWidth={4} className="race-fx-glow" />
-          <ellipse cx={p1} cy={ay} rx={ball * 0.5} ry={ball * (0.4 + k)} fill="none" stroke={color} strokeWidth={4} className="race-fx-glow" />
+          <line x1={p0} y1={ay} x2={p1} y2={ay} stroke={color} strokeWidth={B * 0.25} strokeDasharray={`${B * 0.3} ${B * 0.3}`} strokeDashoffset={-k * 200} opacity={0.6} />
+          {[p0, p1].map((x, i) => (
+            <g key={i}>
+              <ellipse cx={x} cy={ay} rx={B * 0.55} ry={ry} fill={color} opacity={0.2} />
+              <ellipse cx={x} cy={ay} rx={B * 0.55} ry={ry} fill="none" stroke={color} strokeWidth={5} strokeDasharray="12 6" transform={`rotate(${(i ? -1 : 1) * k * 300} ${x} ${ay})`} className="race-fx-glow" />
+              <ellipse cx={x} cy={ay} rx={B * 0.3} ry={ry * 0.6} fill="none" stroke="#fff" strokeWidth={2} />
+            </g>
+          ))}
         </g>
       );
     }
     case "rewind": {
       const p0 = cx(f.p ?? a.p);
       const p1 = cx(f.p2 ?? a.p);
+      const R = B * 1.1;
+      const hand = -k * Math.PI * 6;
       return (
         <g opacity={1 - k}>
-          <line x1={p0} y1={ay} x2={p1} y2={ay} stroke={color} strokeWidth={ball * 0.5} strokeLinecap="round" opacity={0.35} className="race-fx-glow" />
+          <line x1={p0} y1={ay} x2={p1} y2={ay} stroke={color} strokeWidth={B * 0.7} strokeLinecap="round" opacity={0.35} className="race-fx-glow" />
           {[0, 1, 2].map(i => (
-            <text key={i} x={p0 + (p1 - p0) * ((k * 2 + i / 3) % 1)} y={ay + 5} fill="#fff" fontSize={Math.max(12, ball * 0.5)} fontWeight={900} textAnchor="middle">
+            <text key={i} x={p0 + (p1 - p0) * ((k * 2 + i / 3) % 1)} y={ay + B * 0.25} fill="#fff" fontSize={Math.max(14, B * 0.7)} fontWeight={900} textAnchor="middle">
               ◀◀
             </text>
           ))}
+          <circle cx={p1} cy={ay} r={R} fill="none" stroke={color} strokeWidth={4} className="race-fx-glow" />
+          {Array.from({ length: 12 }, (_, i) => {
+            const ang = (i / 12) * Math.PI * 2;
+            return <line key={i} x1={p1 + Math.cos(ang) * R * 0.8} y1={ay + Math.sin(ang) * R * 0.8} x2={p1 + Math.cos(ang) * R} y2={ay + Math.sin(ang) * R} stroke={color} strokeWidth={2} />;
+          })}
+          <line x1={p1} y1={ay} x2={p1 + Math.sin(hand) * R * 0.75} y2={ay - Math.cos(hand) * R * 0.75} stroke="#fff" strokeWidth={3} strokeLinecap="round" />
+          <line x1={p1} y1={ay} x2={p1 + Math.sin(hand / 12) * R * 0.5} y2={ay - Math.cos(hand / 12) * R * 0.5} stroke="#fff" strokeWidth={4} strokeLinecap="round" />
         </g>
       );
     }
     case "hit":
     case "stun":
+      return <Impact x={ax} y={ay} k={k} B={B} by={f.b !== undefined ? rs[f.b].ability : "nitro"} stun={f.kind === "stun"} seed={f.id} />;
+    case "sandy":
       return (
-        <g opacity={1 - k}>
-          <circle cx={ax} cy={ay} r={ball * (0.5 + k * 1.3)} fill="none" stroke={f.kind === "stun" ? "#3cf0ff" : "#ff4d4d"} strokeWidth={4} className="race-fx-glow" />
-          {Array.from({ length: 8 }, (_, i) => {
-            const ang = (i / 8) * Math.PI * 2 + f.id;
-            const d0 = ball * (0.4 + k * 0.6);
-            const d1 = ball * (0.7 + k * 1.6);
-            return <line key={i} x1={ax + Math.cos(ang) * d0} y1={ay + Math.sin(ang) * d0} x2={ax + Math.cos(ang) * d1} y2={ay + Math.sin(ang) * d1} stroke="#ffe9a8" strokeWidth={2} strokeLinecap="round" />;
+        <g>
+          {[0, 0.2, 0.4].map(d => {
+            const q = Math.max(0, Math.min(1, (k - d) / 0.6));
+            if (!q) return null;
+            return <circle key={d} cx={ax} cy={ay} r={B * (1 + q * 9)} fill="none" stroke={color} strokeWidth={4} opacity={(1 - q) * 0.8} className="race-fx-glow" />;
           })}
         </g>
       );
-    case "sandy":
-      return <circle cx={ax} cy={ay} r={ball * (1 + k * 6)} fill="none" stroke={color} strokeWidth={3} opacity={(1 - k) * 0.8} className="race-fx-glow" />;
     case "block":
+      return (
+        <g opacity={1 - k}>
+          <polygon points={poly(ax, ay, 3, B * (0.9 + k * 0.6), B * (0.9 + k * 0.6), Math.PI / 6)} fill="#c8f2ff" opacity={0.25} />
+          <polygon points={poly(ax, ay, 3, B * (0.9 + k * 0.6), B * (0.9 + k * 0.6), Math.PI / 6)} fill="none" stroke="#fff" strokeWidth={4} className="race-fx-glow" />
+        </g>
+      );
     case "miss":
-      return <circle cx={ax} cy={ay} r={ball * (0.7 + k * 0.8)} fill="none" stroke={f.kind === "block" ? "#c8f2ff" : "#9fd4ff"} strokeWidth={3} strokeDasharray={f.kind === "miss" ? "3 5" : undefined} opacity={1 - k} />;
+      return (
+        <g opacity={1 - k}>
+          <circle cx={ax} cy={ay} r={B * (0.7 + k)} fill="none" stroke="#9fd4ff" strokeWidth={3} strokeDasharray="3 6" />
+          <circle cx={ax + B * 0.4} cy={ay} r={B * 0.5} fill="#9fd4ff" opacity={0.25} />
+        </g>
+      );
   }
 }
 
-// 「~으로/~로」: 받침이 없거나 ㄹ 받침이면 「로」.
 function withRo(word: string) {
   const c = word.charCodeAt(word.length - 1) - 0xac00;
   const jong = c >= 0 && c < 11172 ? c % 28 : 0;
