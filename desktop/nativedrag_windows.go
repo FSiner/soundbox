@@ -69,6 +69,9 @@ func enableNativeDrag(wv webview2.WebView) (ok bool) {
 		return false
 	}
 	defer syscall.SyscallN(comMethod(s9, 2), s9)
+	// S펜·터치로 화면 전체가 확대되거나(두 손가락) 옆으로 밀어 이전 화면으로 넘어가지 않게.
+	_, _, _ = syscall.SyscallN(comMethod(s9, 30), s9, 0) // put_IsPinchZoomEnabled(FALSE)
+	_, _, _ = syscall.SyscallN(comMethod(s9, 32), s9, 0) // put_IsSwipeNavigationEnabled(FALSE)
 	hr, _, _ := syscall.SyscallN(comMethod(s9, 38), s9, 1) // put_IsNonClientRegionSupportEnabled(TRUE)
 	return hr == 0
 }

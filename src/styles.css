@@ -36,6 +36,14 @@ body,
   height: 100%;
 }
 
+/* PC 창: 문서 자체는 절대 움직이지 않는다(안쪽 목록만 스크롤). 두 손가락 확대·끝에서 튕기기도 없다. */
+.pc-shell,
+.pc-shell body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
+}
+
 body {
   margin: 0;
   background: var(--color-fog);
@@ -530,7 +538,7 @@ input[type="range"].bar::-moz-range-progress {
   .stat-bar { animation: none; }
 }
 
-/* 노래 레이스 (Race.tsx): 강철 공, 레인, 결승선 */
+/* 노래 경마 (Race.tsx): 강철 공 기수, 말, 구간 땅, 능력 효과 */
 .race-ball {
   position: relative;
   display: inline-block;
@@ -562,22 +570,164 @@ input[type="range"].bar::-moz-range-progress {
   border-radius: 12px;
   overflow: hidden;
   background:
-    linear-gradient(to right, color-mix(in srgb, #fff 18%, transparent) 0 2px, transparent 2px) 4px 0 / 100% 100% no-repeat,
-    repeating-linear-gradient(to bottom, var(--color-deck-2) 0 var(--lane), color-mix(in srgb, var(--color-deck-2) 70%, var(--color-deck)) var(--lane) calc(var(--lane) * 2));
+    linear-gradient(to bottom, color-mix(in srgb, var(--sky, #e9b97c) 30%, var(--color-deck)) 0 24px, transparent 24px),
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--lane) - 1px), color-mix(in srgb, #000 22%, transparent) calc(var(--lane) - 1px) var(--lane)) 0 24px / 100% 100% no-repeat,
+    radial-gradient(color-mix(in srgb, #000 14%, transparent) 1px, transparent 1.5px) 0 0 / 9px 7px,
+    var(--ground);
+  box-shadow: inset 0 0 40px color-mix(in srgb, #000 45%, transparent);
+  transition: background-color 1s;
 }
-.race-lane + .race-lane {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+.race-water {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  background: repeating-linear-gradient(100deg, transparent 0 14px, color-mix(in srgb, #cfe9f2 22%, transparent) 14px 16px, transparent 16px 30px) 0 0 / 60px 100%;
+  animation: race-water 1.6s linear infinite;
+}
+@keyframes race-water {
+  to { background-position: 60px 0; }
+}
+.race-zone-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed color-mix(in srgb, #fff 30%, transparent);
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  color: color-mix(in srgb, #fff 70%, transparent);
+}
+.race-zone-start {
+  border-left-style: solid;
 }
 .race-finish {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 12px;
-  z-index: 0;
-  background: repeating-conic-gradient(#f4f4f4 0 25%, #1b1e22 0 50%) 0 0 / 12px 12px;
-  opacity: 0.85;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  margin-left: -2px;
+  background: repeating-conic-gradient(#f4f4f4 0 25%, #1b1e22 0 50%) 0 0 / 10px 10px;
+  opacity: 0.9;
 }
-.race-tail {
-  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--color-brass-hi) 55%, transparent));
+.race-trap {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  width: 10px;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, #d9dde0 3px 4px, transparent 4px 9px), linear-gradient(to right, transparent 4px, #5c3b2a 4px 6px, transparent 6px);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--color-danger) 80%, transparent));
+}
+.race-runner {
+  will-change: left;
+}
+.race-runner.is-running .race-horse {
+  animation: race-gallop 0.36s ease-in-out infinite;
+}
+.race-runner.is-running .race-leg {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: race-leg 0.36s ease-in-out infinite alternate;
+}
+.race-runner.is-running .race-leg-b {
+  animation-delay: -0.18s;
+}
+.race-runner.is-slowed .race-horse,
+.race-runner.is-slowed .race-leg {
+  animation-duration: 0.9s;
+}
+.race-runner.is-slowed {
+  filter: saturate(0.4) brightness(0.8);
+}
+.race-runner.is-hit {
+  animation: race-shake 0.18s linear 3;
+}
+@keyframes race-gallop {
+  50% { transform: translateY(-8%) rotate(-2deg); }
+}
+@keyframes race-leg {
+  from { transform: rotate(32deg); }
+  to { transform: rotate(-32deg); }
+}
+@keyframes race-shake {
+  25% { transform: translate(-3px, 1px); }
+  75% { transform: translate(3px, -1px); }
+}
+.race-boost {
+  position: absolute;
+  right: 70%;
+  top: 15%;
+  width: 120%;
+  height: 70%;
+  border-radius: 999px;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, color-mix(in srgb, #fff 55%, transparent) 3px 4px);
+  mask-image: linear-gradient(to right, transparent, #000);
+  animation: race-streak 0.25s linear infinite;
+}
+.race-boost.is-wind {
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, color-mix(in srgb, #9fe3f0 75%, transparent) 3px 5px);
+}
+.race-boost.is-dash {
+  background: linear-gradient(to right, transparent, color-mix(in srgb, #ff8a3c 80%, transparent) 70%, #ffd36b);
+  filter: blur(2px);
+}
+@keyframes race-streak {
+  from { transform: translateX(6px); }
+  to { transform: translateX(-6px); }
+}
+.race-shield {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, #9fd4ff 70%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, #9fd4ff 60%, transparent);
+  pointer-events: none;
+}
+.race-shield.is-block {
+  border-color: #fff;
+  animation: race-block 0.7s ease-out both;
+}
+@keyframes race-block {
+  from { transform: scale(0.8); }
+  40% { transform: scale(1.6); box-shadow: 0 0 22px #9fd4ff; }
+  to { transform: scale(1.1); opacity: 0.4; }
+}
+.race-dizzy {
+  animation: race-blink 0.4s steps(2) infinite;
+}
+.race-fx-steel {
+  fill: #e8edf0;
+  stroke: #59636a;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 4px #fff);
+}
+.race-fx-trail {
+  stroke: color-mix(in srgb, #fff 70%, transparent);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+.race-fx-vine {
+  fill: none;
+  stroke: #6fbf5a;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 7 4;
+  filter: drop-shadow(0 0 3px #2f6a23);
+}
+.race-fx-swap {
+  fill: none;
+  stroke: #c3a0e0;
+  stroke-width: 3;
+}
+.race-fx-dust {
+  fill: #d9b27a;
+  filter: blur(6px);
+}
+.race-fx-hit {
+  fill: none;
+  stroke: var(--color-danger);
+  stroke-width: 3;
 }
 .race-call {
   animation: race-call 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
@@ -613,5 +763,5 @@ input[type="range"].bar::-moz-range-progress {
   transition: transform 0.2s;
 }
 @media (prefers-reduced-motion: reduce) {
-  .race-call, .race-slow, .race-count, .race-pop, .race-place { animation: none; }
+  .race-call, .race-slow, .race-count, .race-pop, .race-place, .race-water, .race-horse, .race-leg, .race-runner, .race-boost, .race-dizzy { animation: none !important; }
 }
