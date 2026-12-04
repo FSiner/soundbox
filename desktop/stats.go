@@ -148,3 +148,48 @@ func (a *App) getListen(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, out)
 }
+
+var yearRe = regexp.MustCompile(`^\d{4}$`)
+
+// 한 해 치(올해 결산): 날마다 들은 초, 시간대별 합, 곡마다 들은 초, 기록이 처음 쌓인 날.
+func (a *App) getListenYear(w http.ResponseWriter, r *http.Request) {
+	year := r.URL.Query().Get("year")
+	if !yearRe.MatchString(year) {
+		writeJSON(w, 400, map[string]string{"error": "해를 알아보지 못했어요."})
+		return
+	}
+	out := struct {
+		Days  map[string]float64 `json:"days"`
+		Hours [24]float64        `json:"hours"`
+		Songs map[string]float64 `json:"songs"`
+		First string             `json:"first"`
+		Years []string           `json:"years"`
+	}{Days: map[string]float64{}, Songs: map[string]float64{}, Years: []string{}}
+	years := map[string]bool{}
+	l := a.listen
+	l.mu.Lock()
+	for k, d := range l.Days {
+		if d.Total > 0 {
+			years[k[:4]] = true
+		}
+		if out.First == "" || k < out.First {
+			out.First = k
+		}
+		if !strings.HasPrefix(k, year+"-") {
+			continue
+		}
+		out.Days[k] = d.Total
+		for h, v := range d.Hours {
+			out.Hours[h] += v
+		}
+		for id, v := range d.Songs {
+			out.Songs[id] += v
+		}
+	}
+	l.mu.Unlock()
+	for y := range years {
+		out.Years = append(out.Years, y)
+	}
+	sort.Strings(out.Years)
+	writeJSON(w, 200, out)
+}

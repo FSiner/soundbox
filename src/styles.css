@@ -74,6 +74,33 @@ input[type="range"].bar {
   background: transparent;
   cursor: pointer;
 }
+/* 올해 결산 카드 (YearPage.tsx): 서랍장 짙은 판 위에 놋쇠빛 */
+.year-card {
+  background:
+    radial-gradient(90% 60% at 85% 0%, color-mix(in srgb, var(--color-brass-hi) 26%, transparent), transparent 70%),
+    radial-gradient(70% 50% at 0% 100%, color-mix(in srgb, var(--color-deck-mute) 18%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--color-deck-2), var(--color-deck));
+}
+.year-slide { animation: year-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both; word-break: keep-all; }
+@keyframes year-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.year-grow { transform-origin: left; animation: year-grow 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes year-grow { from { transform: scaleX(0); } }
+.year-rise { transform-origin: bottom; animation: year-rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes year-rise { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .year-slide, .year-grow, .year-rise { animation: none; }
+}
+/* 이퀄라이저 막대: 세로로 세운다(위가 +) */
+input[type="range"].eq-slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 28px;
+  height: 128px;
+  cursor: pointer;
+}
 input[type="range"].bar::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 4px;

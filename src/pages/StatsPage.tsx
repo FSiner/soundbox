@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Clock3, Flame, Headphones, TrendingDown, TrendingUp } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock3, Flame, Headphones, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
+import { Link } from "react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Cover } from "../components/Cover";
 import { Page, PageHeader } from "../components/Page";
@@ -77,6 +78,10 @@ export default function StatsPage() {
   return (
     <Page>
       <PageHeader title="듣기 기록" meta={lib?.android ? "이 휴대폰에서 들은 시간이에요" : lib?.remote ? "PC 보관함에서 들은 시간이에요(PC와 휴대폰 화면 합계)" : "이 PC의 보관함에서 들은 시간이에요"}>
+        <Link to="/stats/year" className="flex h-10 items-center gap-1.5 rounded-full bg-brass px-4 text-sm font-bold text-on-brass shadow-sm hover:brightness-105">
+          <Sparkles size={15} aria-hidden />
+          {new Date().getFullYear()}년 결산
+        </Link>
         <div className="flex items-center gap-1 rounded-full bg-paper p-1 shadow-sm ring-1 ring-line/60">
           <button
             type="button"

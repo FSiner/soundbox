@@ -2,6 +2,7 @@ import { CircleCheck, CircleDashed, FolderOpen, Loader2, RefreshCw } from "lucid
 import { useEffect, useState, type ReactNode } from "react";
 import { ToolsBanner } from "../components/Intake";
 import { Card, Page, PageHeader } from "../components/Page";
+import { SoundCard } from "../components/SoundCard";
 import { ThemePicker } from "../components/ThemePicker";
 import { YouTubeLogin } from "../components/YouTubeLogin";
 import { api } from "../lib/api";
@@ -44,7 +45,9 @@ export default function Settings() {
 
   return (
     <Page>
-      <PageHeader title="설정 · 도구" meta="테마, 받기 도구, 노래가 저장되는 곳" />
+      <PageHeader title="설정 · 도구" meta="소리, 테마, 받기 도구, 노래가 저장되는 곳" />
+
+      <SoundCard />
 
       <ThemePicker />
 

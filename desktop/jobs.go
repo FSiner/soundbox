@@ -417,6 +417,7 @@ func (a *App) importDownload(job *Job, work string) (Song, error) {
 	if err := a.store.Update(func(l *Library) error { l.Songs = append(l.Songs, song); return nil }); err != nil {
 		return Song{}, errors.New("보관함에 저장하지 못했어요: " + err.Error())
 	}
+	a.kickLoudness()
 	return song, nil
 }
 

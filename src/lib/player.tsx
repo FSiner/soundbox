@@ -1,7 +1,8 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLibrary } from "./library";
 import { useListenTracker } from "./listening";
-import type { Song } from "./types";
+import { dbToGain, eqGains, songGainDb, SoundChain, useSound } from "./sound";
+import { onPc, type Song } from "./types";
 
 type Repeat = "off" | "all" | "one";
 
@@ -86,6 +87,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const stopAfterRef = useRef(false);
   stopAfterRef.current = stopAfterSong;
   const fade = useRef(1);
+  // 곡마다 소리 크기 맞추기(휴대폰은 음량으로 줄이기만, PC는 Web Audio 로)
+  const norm = useRef(1);
+  const chain = useRef<SoundChain | null>(null);
+  const chainTried = useRef(false);
+  const sound = useSound();
+  const pc = onPc(lib);
   const loadedId = useRef<string>("");
   const wantPlay = useRef(false);
 
@@ -97,9 +104,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [volume, muted, shuffle, repeat, queue, base, index, label]);
 
   useEffect(() => {
-    audio.volume = Math.max(0, Math.min(1, volume * fade.current));
+    audio.volume = Math.max(0, Math.min(1, volume * fade.current * norm.current));
     audio.muted = muted;
   }, [audio, volume, muted]);
+
+  // 소리 설정이나 곡이 바뀌면 크기 맞춤·이퀄라이저를 다시 건다.
+  const [chainOn, setChainOn] = useState(false);
+  useEffect(() => {
+    if (chain.current) {
+      chain.current.apply(sound.normalize ? songGainDb(current, true) : 0, eqGains(sound));
+      norm.current = 1;
+    } else {
+      norm.current = sound.normalize ? Math.min(1, dbToGain(songGainDb(current, false))) : 1;
+    }
+    audio.volume = Math.max(0, Math.min(1, volume * fade.current * norm.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audio, current?.id, current?.loudness, sound, chainOn]);
 
   // 보관함에서 지워진 곡은 대기열에서도 뺀다.
   useEffect(() => {
@@ -181,6 +201,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [audio, queue, index, repeat, songById],
   );
 
+  const pcRef = useRef(pc);
+  pcRef.current = pc;
   const stepRef = useRef(step);
   stepRef.current = step;
 
@@ -192,7 +214,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const offs = [
       on("timeupdate", () => setTime(audio.currentTime)),
       on("durationchange", () => Number.isFinite(audio.duration) && setDuration(audio.duration)),
-      on("play", () => setPlaying(true)),
+      on("play", () => {
+        setPlaying(true);
+        chain.current?.resume();
+        if (pcRef.current && !chainTried.current) {
+          chainTried.current = true;
+          void SoundChain.attach(audio).then(c => {
+            if (!c) return void (chainTried.current = false);
+            chain.current = c;
+            setChainOn(true);
+          });
+        }
+      }),
       on("pause", () => setPlaying(false)),
       on("ended", () => stepRef.current(1, true)),
       on("error", () => {
@@ -295,7 +328,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       setFade: f => {
         fade.current = Math.max(0, Math.min(1, f));
-        audio.volume = Math.max(0, Math.min(1, volume * fade.current));
+        audio.volume = Math.max(0, Math.min(1, volume * fade.current * norm.current));
       },
       pause: () => {
         wantPlay.current = false;

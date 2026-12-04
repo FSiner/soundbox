@@ -15,6 +15,9 @@ export type Song = {
   addedAt: number;
   missing: boolean;
   hasCover: boolean;
+  /** 소리 크기(LUFS). 아직 안 쟀으면 없다. */
+  loudness?: number;
+  loudFail?: boolean;
 };
 
 export type Playlist = { id: string; name: string; songIds: string[]; createdAt: number };

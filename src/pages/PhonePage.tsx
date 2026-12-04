@@ -4,6 +4,7 @@ import { Navigate } from "react-router";
 import { useDialogs } from "../components/Dialogs";
 import { Card, Page, PageHeader } from "../components/Page";
 import { Qr } from "../components/Qr";
+import { SoundCard } from "../components/SoundCard";
 import { ThemePicker } from "../components/ThemePicker";
 import { api, UNPAIRED_EVENT } from "../lib/api";
 import { ago, dateKo } from "../lib/format";
@@ -386,6 +387,8 @@ function ThisPhone() {
           PC가 꺼져 있거나 사운드박스가 닫혀 있으면, 또는 다른 와이파이에 있으면 이 화면이 열리지 않아요. 그럴 때는 휴대폰에 저장해 둔 노래를 들어 주세요.
         </p>
       </Card>
+
+      <SoundCard />
 
       <ThemePicker />
     </Page>

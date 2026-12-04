@@ -26,6 +26,7 @@ type App struct {
 	listen    *Listening
 	phoneHost string
 	mux       *http.ServeMux
+	loudKick  chan struct{}
 }
 
 func newApp(paths Paths, dev bool) (*App, error) {
@@ -60,6 +61,7 @@ func newApp(paths Paths, dev bool) (*App, error) {
 	a.jobs = newJobs(a)
 	a.phone = loadPhone(paths.State)
 	a.mux = a.routes()
+	a.startLoudness()
 	return a, nil
 }
 

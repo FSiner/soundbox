@@ -33,6 +33,9 @@ type Song struct {
 	SourceURL  string  `json:"sourceUrl"`
 	Size       int64   `json:"size"`
 	AddedAt    int64   `json:"addedAt"`
+	// 소리 크기(LUFS, 곡 전체 평균). 아직 안 쟀으면 없음. 재지 못한 파일은 LoudFail.
+	Loudness *float64 `json:"loudness,omitempty"`
+	LoudFail bool     `json:"loudFail,omitempty"`
 }
 
 type Playlist struct {
