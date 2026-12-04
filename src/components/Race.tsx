@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleDot, Flag, Flame, Play, RotateCcw, Shield, Shuffle, Sprout, Tornado, Triangle, Trophy, Wind, X, type LucideIcon } from "lucide-react";
+import { AudioWaveform, CircleDot, CloudRain, Crosshair, Flag, Layers, Orbit, Play, RotateCcw, RotateCw, Shield, Shuffle, Trophy, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { usePlayer } from "../lib/player";
 import {
@@ -21,8 +21,8 @@ import {
 } from "../lib/raceSim";
 import type { Song } from "../lib/types";
 
-// 노래 경마: 말 한 마리가 노래 한 곡, 기수는 표지를 새긴 강철 공. 말마다 능력이 하나씩 있어 서로를 방해하며
-// 사막·협곡·강·평원을 지나 결승선까지 45초 남짓 달린다. 결승선에 들어온 순서대로 듣는다.
+// 노래 경마(스틸볼런 풍): 말 한 마리가 노래 한 곡, 기수는 표지를 새긴 강철 구. 말마다 스탠드나 회전 기술이 하나씩 있어
+// 서로를 방해하며 사막·협곡·강·평원을 지나 결승선까지 30초 남짓 달린다. 결승선에 들어온 순서대로 듣는다.
 
 const COUNTS = [5, 8, 12, 16];
 const HUES = ["#e2b65a", "#7fb3d5", "#e58e73", "#8fc79a", "#c3a0e0", "#e7d36f", "#6fc6c0", "#f0a0b8"];
@@ -30,13 +30,13 @@ const COATS = ["#5b3a26", "#2a2320", "#8a5a3a", "#c4ad8a", "#6a6560", "#9c4f2e",
 
 export const ABILITY_ICON: Record<AbilityId, LucideIcon> = {
   shot: CircleDot,
-  dust: Tornado,
-  trap: Triangle,
-  swap: ArrowLeftRight,
-  wind: Wind,
+  vine: Crosshair,
+  dust: CloudRain,
+  trap: AudioWaveform,
+  swap: Layers,
+  wind: RotateCw,
   guard: Shield,
-  vine: Sprout,
-  dash: Flame,
+  dash: Orbit,
 };
 
 type Entrant = { song: Song; ability: AbilityId };
@@ -95,7 +95,7 @@ export function RaceDialog({ songs, label, onClose }: { songs: Song[]; label: st
             <div>
               <p className="text-2xl font-bold tracking-tight">사막을 건너 먼저 들어오는 노래는?</p>
               <p className="mt-1 text-sm text-deck-mute">
-                말 한 마리가 노래 한 곡이에요. 말마다 능력이 하나씩 있어서 서로 방해하며 {STAGE_M.toLocaleString()}m를 달려요. 45초쯤 걸리고, 결승선에 들어온 순서가 재생 순서가 돼요.
+                말 한 마리가 노래 한 곡이에요. 말마다 스탠드나 회전 기술이 하나씩 있어서 서로 방해하며 {STAGE_M.toLocaleString()}m를 달려요. 30초쯤 걸리고, 결승선에 들어온 순서가 재생 순서가 돼요.
               </p>
             </div>
             {counts.length > 0 && (
@@ -139,7 +139,7 @@ export function RaceDialog({ songs, label, onClose }: { songs: Song[]; label: st
               ))}
             </ol>
             <details className="rounded-lg border border-deck-2 px-4 py-3 text-sm">
-              <summary className="cursor-pointer font-semibold">능력 여덟 가지</summary>
+              <summary className="cursor-pointer font-semibold">스탠드와 회전 여덟 가지</summary>
               <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                 {ABILITY_IDS.map(id => {
                   const Icon = ABILITY_ICON[id];
@@ -147,7 +147,8 @@ export function RaceDialog({ songs, label, onClose }: { songs: Song[]; label: st
                     <li key={id} className="flex gap-2">
                       <Icon size={15} className="mt-0.5 shrink-0 text-brass-hi" aria-hidden />
                       <span>
-                        <b className="font-semibold">{ABILITY[id].name}</b> <span className="text-deck-mute">{ABILITY[id].desc}</span>
+                        <b className="font-semibold">{ABILITY[id].name}</b> <span className="text-brass-hi">· {ABILITY[id].sub}</span>
+                        <span className="block text-deck-mute">{ABILITY[id].desc}</span>
                       </span>
                     </li>
                   );
@@ -194,7 +195,7 @@ function AbilityTag({ id }: { id: AbilityId }) {
   const Icon = ABILITY_ICON[id];
   return (
     <span className="mt-0.5 flex items-center gap-1 text-xs text-brass-hi" title={ABILITY[id].desc}>
-      <Icon size={12} aria-hidden /> {ABILITY[id].name}
+      <Icon size={12} aria-hidden /> {ABILITY[id].name} <span className="text-deck-mute">· {ABILITY[id].sub}</span>
     </span>
   );
 }
@@ -441,6 +442,9 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                       spin={x.p * 2400}
                       style={{ position: "absolute", left: horseW * 0.36, top: -rider * 0.55 }}
                     />
+                    {boosted && (x.boost === "wind" || x.boost === "dash") && (
+                      <span className={`race-spin ${x.boost === "dash" ? "is-dash" : ""}`} style={{ width: rider + 10, height: rider + 10, left: horseW * 0.36 - 5, top: -rider * 0.55 - 5 }} aria-hidden />
+                    )}
                     {(x.shield || blockNow) && <span className={`race-shield ${blockNow ? "is-block" : ""}`} style={{ width: rider + 8, height: rider + 8, left: horseW * 0.36 - 4, top: -rider * 0.55 - 4 }} aria-hidden />}
                     {slowed && laneH >= 22 && (
                       <span className="race-dizzy absolute -top-1 text-[10px] font-black text-danger" style={{ left: horseW * 0.75 }} aria-hidden>
@@ -480,11 +484,22 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   );
                 }
                 if (f.kind === "vine" && f.b !== undefined) {
+                  // 터스크: 손톱 탄환 세 발이 일직선으로 날아간다.
                   const b = rs[f.b];
-                  const bx = nose(b.p) - horseW * 0.3;
-                  const by = laneY(b.lane);
-                  const mx = (ax + bx) / 2;
-                  return <path key={f.id} d={`M${ax} ${ay} Q${mx} ${Math.min(ay, by) - 30} ${ax + (bx - ax) * Math.min(1, k * 1.6)} ${ay + (by - ay) * Math.min(1, k * 1.6)}`} className="race-fx-vine" />;
+                  const bx = nose(b.p) - horseW * 0.4;
+                  const by = laneY(b.lane) - horseH * 0.2;
+                  return (
+                    <g key={f.id}>
+                      {[0, 0.12, 0.24].map(d => {
+                        const q = Math.max(0, Math.min(1, (k - d) * 1.5));
+                        if (q <= 0 || q >= 1) return null;
+                        const x = ax + (bx - ax) * q;
+                        const y = ay + (by - ay) * q;
+                        return <circle key={d} cx={x} cy={y} r={Math.max(2.5, rider * 0.2)} className="race-fx-nail" />;
+                      })}
+                      <line x1={ax} y1={ay} x2={ax + (bx - ax) * Math.min(1, k * 1.5)} y2={ay + (by - ay) * Math.min(1, k * 1.5)} className="race-fx-nail-line" opacity={1 - k} />
+                    </g>
+                  );
                 }
                 if (f.kind === "swap" && f.b !== undefined) {
                   const b = rs[f.b];
@@ -497,7 +512,19 @@ function RaceTrack({ entrants, counting, onGo, onFinish }: { entrants: Entrant[]
                   );
                 }
                 if (f.kind === "dust") {
-                  return <ellipse key={f.id} cx={ax - horseW * (0.6 + k)} cy={laneY(a.lane)} rx={horseW * (0.6 + k)} ry={laneH * (0.7 + k * 0.9)} className="race-fx-dust" opacity={0.75 * (1 - k)} />;
+                  // 캐치 더 레인보우: 뒤쪽 허공에 빗방울이 멈춰 선다.
+                  const cx = ax - horseW * 1.1;
+                  const cy = laneY(a.lane);
+                  return (
+                    <g key={f.id} opacity={k < 0.8 ? 1 : (1 - k) * 5}>
+                      {Array.from({ length: 14 }, (_, i) => {
+                        const dx = ((i * 37) % 23) / 23 - 0.5;
+                        const dy = ((i * 53) % 29) / 29 - 0.5;
+                        const fall = Math.min(1, k * 4);
+                        return <line key={i} x1={cx + dx * horseW * 1.8} y1={cy + dy * laneH * 2.6 - 10 * (1 - fall)} x2={cx + dx * horseW * 1.8 - 2} y2={cy + dy * laneH * 2.6 - 10 * (1 - fall) + 7} className="race-fx-rain" />;
+                      })}
+                    </g>
+                  );
                 }
                 if (f.kind === "hit") {
                   return <circle key={f.id} cx={ax} cy={ay} r={rider * (0.6 + k * 1.2)} className="race-fx-hit" opacity={1 - k} />;

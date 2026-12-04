@@ -1,25 +1,27 @@
 import type { Song } from "./types";
 
-// 노래 경마: 말 한 마리가 노래 한 곡. 말마다 능력이 하나 있어 서로를 방해하며 사막·협곡·강·평원을 지나 결승선까지 달린다.
+// 노래 경마(스틸볼런 풍): 말 한 마리가 노래 한 곡. 말마다 스탠드나 회전 기술이 하나 있어 서로를 방해하며
+// 사막·협곡·강·평원을 지나 결승선까지 30초 남짓 달린다.
 // 결승선에 먼저 닿은 순서가 재생 순서. 화면 없이도 돌아가게(결과 바로 보기, 시간 초과) 계산만 여기 둔다.
 
 export type AbilityId = "shot" | "dust" | "trap" | "swap" | "wind" | "guard" | "vine" | "dash";
 
-export const ABILITY: Record<AbilityId, { name: string; desc: string }> = {
-  shot: { name: "회전 탄환", desc: "바로 앞 말에게 강철 공을 던져 비틀거리게 해요" },
-  dust: { name: "모래 폭풍", desc: "뒤따라오는 말들의 눈을 가려 느리게 해요" },
-  trap: { name: "가시 덫", desc: "길에 덫을 깔아 밟은 말을 넘어뜨려요" },
-  swap: { name: "자리 바꾸기", desc: "바로 앞 말과 순식간에 자리를 맞바꿔요" },
-  wind: { name: "순풍", desc: "바람을 타고 잠깐 힘껏 내달려요" },
-  guard: { name: "철벽", desc: "날아오는 방해를 한 번 막아 내요. 9초 뒤 다시 차올라요" },
-  vine: { name: "덩굴 올가미", desc: "멀리 있어도 선두의 발을 묶어요" },
-  dash: { name: "마지막 질주", desc: "막판에 뒤처져 있으면 딱 한 번 폭발적으로 달려요" },
+// name: 화면에 크게, sub: 어떤 기술인지 한마디.
+export const ABILITY: Record<AbilityId, { name: string; sub: string; desc: string }> = {
+  shot: { name: "강철 구 회전", sub: "회전", desc: "회전하는 강철 구를 바로 앞 말에게 던져 비틀거리게 해요" },
+  vine: { name: "터스크", sub: "손톱 탄환", desc: "회전하는 손톱 탄환으로 멀리 있는 선두를 쏴요" },
+  dust: { name: "캐치 더 레인보우", sub: "멈춘 빗방울", desc: "뒤따라오는 말들 앞에 빗방울을 칼날처럼 멈춰 세워 느리게 해요" },
+  trap: { name: "인 어 사일런트 웨이", sub: "소리 덫", desc: "길에 소리를 새겨 두면 밟은 말이 튕겨 넘어져요" },
+  swap: { name: "D4C", sub: "평행 세계", desc: "바로 앞 말과 평행 세계를 오가듯 자리를 맞바꿔요" },
+  wind: { name: "기병의 회전", sub: "말의 힘", desc: "말의 힘을 회전에 실어 잠깐 힘껏 내달려요" },
+  guard: { name: "20th 센추리 보이", sub: "절대 방어", desc: "날아오는 방해를 한 번 막아 내요. 6초 뒤 다시 차올라요" },
+  dash: { name: "황금 회전", sub: "무한의 회전", desc: "막판에 뒤처져 있으면 딱 한 번 황금 회전으로 폭발적으로 달려요" },
 };
 export const ABILITY_IDS = Object.keys(ABILITY) as AbilityId[];
 
 export const STAGE_M = 1200; // 화면에 보이는 코스 길이(m)
-const BASE_T = 43; // 속도 1로 결승까지 걸리는 경기 시간(초)
-export const REAL_LIMIT = 54; // 실제 시간으로 이보다 길어지면 남은 경기를 바로 계산해 끝낸다
+const BASE_T = 28; // 속도 1로 결승까지 걸리는 경기 시간(초)
+export const REAL_LIMIT = 38; // 실제 시간으로 이보다 길어지면 남은 경기를 바로 계산해 끝낸다
 
 export const ZONES = [
   { from: 0, name: "모래 사막", ground: "#b48a55", sky: "#e9b97c", mul: 0.97 },
@@ -106,8 +108,8 @@ export function createRace(songs: Song[], abilities: AbilityId[]): Race {
         v: 0,
         base: rnd(0.96, 1.04),
         mood: 1,
-        nextMood: rnd(0.5, 1.5),
-        ready: rnd(2.5, 7),
+        nextMood: rnd(0.3, 1),
+        ready: rnd(1.6, 4.5),
         dashUsed: false,
         shield: ability === "guard",
         shieldAt: 0,
@@ -153,16 +155,16 @@ function hit(r: Race, target: Runner, by: Runner, mul: number, dur: number) {
   if (target.place) return false;
   if (target.shield) {
     target.shield = false;
-    target.shieldAt = r.t + 9;
+    target.shieldAt = r.t + 6;
     fx(r, "block", target.lane, undefined, 0.7);
-    note(r, `${num(target)}이 철벽으로 막아 냈어요!`, false, false);
+    note(r, `${num(target)} · 20th 센추리 보이! 절대 방어로 막아 냈어요`, false, false);
     return false;
   }
   target.slowUntil = r.t + dur;
   target.slowMul = mul;
   if (target.boost === "wind") target.boostUntil = r.t;
   by.hits++;
-  surge(r, by, 1.3, 1.4);
+  surge(r, by, 1.3, 1);
   fx(r, "hit", target.lane, undefined, 0.8);
   return true;
 }
@@ -193,32 +195,32 @@ function useAbility(r: Race, x: Runner, front: Runner) {
       const y = nearestAhead(r, x, 0.1);
       if (!y) return false;
       fx(r, "shot", x.lane, y.lane, 0.4);
-      note(r, `${who(x)} · 회전 탄환이 ${num(y)}에게 날아가요!`, true);
-      r.pending.push({ at: t + 0.4, run: () => hit(r, y, x, 0.3, 1.3) });
-      x.ready = t + rnd(6, 9);
+      note(r, `${who(x)} · 강철 구 회전! ${num(y)}에게 날아가요`, true);
+      r.pending.push({ at: t + 0.4, run: () => hit(r, y, x, 0.3, 1) });
+      x.ready = t + rnd(4, 6);
       return true;
     }
     case "dust": {
       const back = r.runners.filter(y => !y.place && y !== x && y.p < x.p && x.p - y.p < 0.05);
       if (!back.length) return false;
       fx(r, "dust", x.lane, undefined, 1.8);
-      const got = back.filter(y => hit(r, y, x, 0.6, 2)).length;
-      note(r, got ? `${who(x)} · 모래 폭풍! 뒤따르던 ${got}마리가 앞을 못 봐요` : `${who(x)} · 모래 폭풍! 하지만 모두 막아 냈어요`, got > 0);
-      x.ready = t + rnd(7, 10);
+      const got = back.filter(y => hit(r, y, x, 0.7, 1.2)).length;
+      note(r, got ? `${who(x)} · 캐치 더 레인보우! 멈춘 빗방울에 ${got}마리가 막혔어요` : `${who(x)} · 캐치 더 레인보우! 하지만 모두 막아 냈어요`, got > 0);
+      x.ready = t + rnd(4.5, 6.5);
       return true;
     }
     case "trap": {
       if (!r.runners.some(y => !y.place && y !== x && y.p < x.p && x.p - y.p < 0.12)) return false;
-      r.traps.push({ p: Math.max(0.01, x.p - 0.003), owner: x.lane, until: t + 10 });
+      r.traps.push({ p: Math.max(0.01, x.p - 0.003), owner: x.lane, until: t + 7 });
       fx(r, "trap", x.lane, undefined, 0.6);
-      note(r, `${who(x)} · 가시 덫을 깔았어요`, false, false);
-      x.ready = t + rnd(7, 10);
+      note(r, `${who(x)} · 인 어 사일런트 웨이, 길에 소리를 새겼어요`, false, false);
+      x.ready = t + rnd(4.5, 6.5);
       return true;
     }
     case "swap": {
-      const y = nearestAhead(r, x, 0.08);
+      const y = nearestAhead(r, x, 0.12);
       if (!y) return false;
-      x.ready = t + rnd(10, 13);
+      x.ready = t + rnd(5, 6.5);
       if (y.shield) {
         hit(r, y, x, 1, 0);
         return true;
@@ -226,23 +228,23 @@ function useAbility(r: Race, x: Runner, front: Runner) {
       [x.p, y.p] = [y.p, x.p];
       x.hits++;
       fx(r, "swap", x.lane, y.lane, 0.9);
-      note(r, `자리 바꾸기! ${num(x)}과 ${num(y)}의 자리가 뒤바뀌었어요`, true);
+      note(r, `D4C! ${num(x)}과 ${num(y)}이 평행 세계를 지나 자리를 바꿨어요`, true);
       return true;
     }
     case "wind": {
       x.boost = "wind";
-      x.boostUntil = t + 1.6;
+      x.boostUntil = t + 1.1;
       x.boostMul = 1.4;
-      note(r, `${who(x)} · 순풍을 타고 내달려요`, false, false);
-      x.ready = t + rnd(7, 10);
+      note(r, `${who(x)} · 기병의 회전! 말의 힘을 끌어내요`, false, false);
+      x.ready = t + rnd(4.5, 6.5);
       return true;
     }
     case "vine": {
       if (front === x || front.p - x.p < 0.015) return false;
       fx(r, "vine", x.lane, front.lane, 0.6);
-      note(r, `${who(x)} · 덩굴 올가미! 선두 ${num(front)}의 발을 노려요`, true);
-      r.pending.push({ at: t + 0.3, run: () => hit(r, front, x, 0.45, 1.7) });
-      x.ready = t + rnd(10, 13);
+      note(r, `${who(x)} · 터스크! 손톱 탄환이 선두 ${num(front)}을 노려요`, true);
+      r.pending.push({ at: t + 0.3, run: () => hit(r, front, x, 0.4, 1.3) });
+      x.ready = t + rnd(4.5, 6.5);
       return true;
     }
     case "dash": {
@@ -251,9 +253,9 @@ function useAbility(r: Race, x: Runner, front: Runner) {
       if (rank <= Math.max(1, Math.floor(r.runners.length / 3))) return false;
       x.dashUsed = true;
       x.boost = "dash";
-      x.boostUntil = t + 2.4;
+      x.boostUntil = t + 1.7;
       x.boostMul = 1.7;
-      note(r, `${who(x)} · 마지막 질주! ${rank}등에서 치고 나와요`, true);
+      note(r, `${who(x)} · 황금 회전! ${rank}등에서 무한의 회전으로 치고 나와요`, true);
       return true;
     }
     case "guard":
@@ -279,7 +281,7 @@ export function stepRace(r: Race, dt: number) {
 
   for (const x of live) {
     if (t >= x.nextMood) {
-      x.nextMood = t + rnd(1, 2.4);
+      x.nextMood = t + rnd(0.7, 1.6);
       x.mood = rnd(0.9, 1.1);
     }
     // 뒤처진 말은 조금 힘을 받아 끝까지 붙어 달린다(막판에는 덜).
@@ -296,7 +298,7 @@ export function stepRace(r: Race, dt: number) {
     for (const tr of r.traps) {
       if (tr.until > t && tr.owner !== x.lane && prev < tr.p && x.p >= tr.p) {
         tr.until = 0;
-        if (hit(r, x, r.runners[tr.owner], 0.25, 1.5)) note(r, `${num(x)}이 가시 덫에 걸려 넘어졌어요!`, true);
+        if (hit(r, x, r.runners[tr.owner], 0.25, 1.1)) note(r, `${num(x)}이 소리 덫을 밟았어요! 「쾅」 튕겨 나가요`, true);
       }
     }
     if (x.ability === "guard" && !x.shield && x.shieldAt && t >= x.shieldAt) x.shield = true;
@@ -308,7 +310,7 @@ export function stepRace(r: Race, dt: number) {
       else if (x.place <= 3) note(r, `${x.place}등 ${who(x)}`);
       continue;
     }
-    if (t >= x.ready && t > 2.5 && Math.random() < 1 - Math.exp(-0.8 * dt)) {
+    if (t >= x.ready && t > 1.6 && Math.random() < 1 - Math.exp(-1.2 * dt)) {
       if (!useAbility(r, x, lead)) x.ready = t + 0.6;
     }
   }
@@ -316,7 +318,7 @@ export function stepRace(r: Race, dt: number) {
   if (!r.order.length) {
     const now = running(r).reduce((a, b) => (b.p > a.p ? b : a), live[0]);
     if (now.lane !== r.leader) {
-      if (r.leader >= 0 && now.p > 0.06 && t - r.leadCallT > 1.6) {
+      if (r.leader >= 0 && now.p > 0.06 && t - r.leadCallT > 1.2) {
         note(r, `선두 교체! ${who(now)}`, true);
         r.leadCallT = t;
       }
