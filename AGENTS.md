@@ -26,7 +26,7 @@
 - 홈 화면 위젯 두 가지: 턴테이블(재생 중 판이 돌고 바늘이 내려감, 가운데 표지)과 기본형 한 줄. 앱이 닫혀 있으면 단추가 앱을 열며 그 동작을 한다.
 - 유튜브 앱 「공유」 → 사운드박스로 받기 창. 재생은 화면의 소리를 알림·잠금화면 조작과 이어 화면이 꺼져도 계속된다.
 - 설치 파일은 GitHub Actions(.github/workflows/android.yml)가 만들어 공개 저장소 FSiner/soundbox 의 Releases 에 Soundbox.apk 로 올린다(사용자가 공개로 바꿈). 서명 열쇠는 저장소 비밀 값에만 있다. 여기서는 APK 를 만들 수 없다. 삼성 태블릿에서 설치·받기까지는 됐고, 재생 때 ReferenceError(WebView 에는 MediaMetadata 가 없음)를 빌드 2에서 고쳤다. 안드로이드 WebView 에 없는 브라우저 기능은 src/lib/android.ts 에서 채운다.
-- Play 프로텍트가 「유해한 앱」으로 잡는다고 함(2026-12). 휴대폰용 엔진에서는 유튜브 로그인(브라우저 쿠키 읽기) 코드를 빼서 빌드한다(youtube_android.go). 그 밖의 의심 요인(.so 이름의 실행 파일을 띄움, yt-dlp 스스로 업데이트)은 기능에 필요해 그대로 둠. 해결은 구글에 이의 신청 + Android Developer Console 무료 「제한 배포」 계정에 app.soundbox 등록을 안내했다.
+- Play 프로텍트가 「유해한 앱」으로 잡는다고 함(2026-12). 휴대폰용 엔진(youtube_android.go)과 화면(VITE_TARGET=android 로 빌드, 설정의 유튜브 로그인 카드를 아예 뺌) 모두 유튜브 로그인(브라우저 쿠키 읽기) 코드를 빼서 빌드한다. 그 밖의 의심 요인(.so 이름의 실행 파일을 띄움, yt-dlp 스스로 업데이트)은 기능에 필요해 그대로 둠. 해결은 구글에 이의 신청 + Android Developer Console 무료 「제한 배포」 계정에 app.soundbox 등록을 안내했다.
 - 앱 이름은 지금 PC 이름을 따라 「사운드박스」로 했다(계획서에는 예전 이름 노래서랍).
 
 저장되는 것(모두 그 PC 안, 서버 없음):

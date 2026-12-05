@@ -21,7 +21,7 @@ try {
   if (!ensureGo()) throw new Error("Go 가 있어야 안드로이드 엔진을 만들 수 있어요.");
 
   step("화면 검사", process.execPath, ["node_modules/typescript/bin/tsc", "-b"]);
-  step("화면 빌드", process.execPath, ["node_modules/vite/bin/vite.js", "build"]);
+  step("화면 빌드", process.execPath, ["node_modules/vite/bin/vite.js", "build"], { env: { ...process.env, VITE_TARGET: "android" } });
 
   stage = mkdtempSync(join(tmpdir(), "soundbox-android-"));
   for (const f of readdirSync("desktop")) {

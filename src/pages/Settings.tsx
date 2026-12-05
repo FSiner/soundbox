@@ -1,13 +1,15 @@
 import { CircleCheck, CircleDashed, FolderOpen, Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ToolsBanner } from "../components/Intake";
 import { Card, Page, PageHeader } from "../components/Page";
 import { SoundCard } from "../components/SoundCard";
 import { ThemePicker } from "../components/ThemePicker";
-import { YouTubeLogin } from "../components/YouTubeLogin";
 import { api } from "../lib/api";
 import { useLibrary } from "../lib/library";
 import { onPc } from "../lib/types";
+
+// 유튜브 로그인(브라우저 쿠키)은 PC 전용. 안드로이드 앱 빌드에는 아예 넣지 않는다(Play 프로텍트 오탐 줄이기).
+const YouTubeLogin = import.meta.env.VITE_TARGET === "android" ? null : lazy(() => import("../components/YouTubeLogin").then(m => ({ default: m.YouTubeLogin })));
 
 function Key({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-line border-b-2 bg-fog px-1.5 py-0.5 font-sans text-xs font-semibold">{children}</kbd>;
@@ -99,7 +101,11 @@ export default function Settings() {
         </p>
       </Card>
 
-      {onPc(lib) && <YouTubeLogin />}
+      {YouTubeLogin && onPc(lib) && (
+        <Suspense fallback={null}>
+          <YouTubeLogin />
+        </Suspense>
+      )}
 
       {!lib?.remote && (
       <Card
