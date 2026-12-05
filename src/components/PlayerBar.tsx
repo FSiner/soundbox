@@ -1,12 +1,14 @@
-import { AlarmClock, ListMusic, Moon, Pause, PictureInPicture2, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from "lucide-react";
+import { AlarmClock, ListMusic, MicVocal, Moon, Pause, PictureInPicture2, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { clock } from "../lib/format";
 import { useLibrary } from "../lib/library";
+import { ensureLyrics } from "../lib/lyrics";
 import { useMiniWindow } from "../lib/miniWindow";
 import { usePlayer } from "../lib/player";
 import { useShortcuts } from "../lib/shortcuts";
 import { useSleep } from "../lib/sleep";
 import { Cover } from "./Cover";
+import { LyricsPanel } from "./LyricsPanel";
 import { SleepPanel, sleepLeft } from "./SleepPanel";
 
 function DeckButton({ label, onClick, pressed, disabled, className = "", children }: {
@@ -39,8 +41,10 @@ export function PlayerBar() {
   const p = usePlayer();
   const sleep = useSleep();
   const mini = useMiniWindow();
-  const [panel, setPanel] = useState<"queue" | "sleep" | null>(null);
+  const [panel, setPanel] = useState<"queue" | "sleep" | "lyrics" | null>(null);
   const queueOpen = panel === "queue";
+  const lyricsOpen = panel === "lyrics";
+  const toggleLyrics = () => setPanel(lyricsOpen ? null : "lyrics");
   const sleepOpen = panel === "sleep";
   const setQueueOpen = (f: (o: boolean) => boolean) => setPanel(f(queueOpen) ? "queue" : null);
   const toggleSleep = () => setPanel(sleepOpen ? null : "sleep");
@@ -50,6 +54,13 @@ export function PlayerBar() {
   const sleepLabel = sleepOn ? (sleep.sleepMode === "song" ? "이 곡 끝나면 멈춰요" : `${sleepLeft(sleep.sleepEndsAt, sleep.now)} 뒤 멈춰요`) : "";
   useShortcuts();
   const s = p.current;
+  // 들은 노래의 가사는 미리 찾아 둔다: 다음에 인터넷 없이도 보이게.
+  const playingSong = p.playing ? s : null;
+  useEffect(() => {
+    if (!playingSong) return;
+    const t = setTimeout(() => void ensureLyrics(playingSong).catch(() => {}), 3000);
+    return () => clearTimeout(t);
+  }, [playingSong?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const pct = p.duration ? Math.min(100, (p.time / p.duration) * 100) : 0;
   const vol = p.muted ? 0 : p.volume;
   const repeatLabel = p.repeat === "one" ? "한 곡 반복 중" : p.repeat === "all" ? "전체 반복 중" : "반복 안 함";
@@ -97,6 +108,9 @@ export function PlayerBar() {
             <DeckButton label={sleepLabel || "잠들기 · 알람"} pressed={sleepOpen || sleepOn || alarmOn} onClick={toggleSleep} className="md:hidden">
               <Moon size={18} />
             </DeckButton>
+            <DeckButton label="가사" pressed={lyricsOpen} onClick={toggleLyrics} disabled={!s} className="md:hidden">
+              <MicVocal size={18} />
+            </DeckButton>
             <DeckButton label="지금 재생 목록" pressed={queueOpen} onClick={() => setQueueOpen(o => !o)} className="md:hidden">
               <ListMusic size={18} />
             </DeckButton>
@@ -140,6 +154,9 @@ export function PlayerBar() {
               <PictureInPicture2 size={17} />
             </DeckButton>
           )}
+          <DeckButton label="가사" pressed={lyricsOpen} onClick={toggleLyrics} disabled={!s}>
+            <MicVocal size={18} />
+          </DeckButton>
           <DeckButton label="지금 재생 목록" pressed={queueOpen} onClick={() => setQueueOpen(o => !o)}>
             <ListMusic size={18} />
           </DeckButton>
@@ -162,6 +179,7 @@ export function PlayerBar() {
       </div>
       {queueOpen && <QueuePanel onClose={closePanel} />}
       {sleepOpen && <SleepPanel onClose={closePanel} />}
+      {lyricsOpen && <LyricsPanel onClose={closePanel} />}
     </footer>
   );
 }

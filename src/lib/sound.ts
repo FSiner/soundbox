@@ -23,16 +23,31 @@ export const EQ_PRESETS = [
   { id: "warm", name: "부드럽게", note: "귀가 편한 소리", gains: [2, 1, 0, -2, -4] },
 ] as const;
 
-export type SoundSettings = { normalize: boolean; eq: string; custom: number[] };
+export type SoundSettings = {
+  normalize: boolean;
+  eq: string;
+  custom: number[];
+  /** 곡 사이를 겹쳐 넘기는 시간(초). 0 이면 끈다. */
+  crossfade: number;
+  /** 곡 앞뒤의 무음을 건너뛴다. */
+  skipSilence: boolean;
+};
 
+export const CROSSFADE_MAX = 12;
 const KEY = "ns.sound";
-const defaults: SoundSettings = { normalize: true, eq: "flat", custom: [0, 0, 0, 0, 0] };
+const defaults: SoundSettings = { normalize: true, eq: "flat", custom: [0, 0, 0, 0, 0], crossfade: 4, skipSilence: true };
 
 function load(): SoundSettings {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || "{}");
     const custom = Array.isArray(v.custom) && v.custom.length === 5 ? v.custom.map((x: unknown) => clamp(Number(x) || 0, -EQ_MAX, EQ_MAX)) : defaults.custom;
-    return { normalize: v.normalize ?? defaults.normalize, eq: typeof v.eq === "string" ? v.eq : defaults.eq, custom };
+    return {
+      normalize: v.normalize ?? defaults.normalize,
+      eq: typeof v.eq === "string" ? v.eq : defaults.eq,
+      custom,
+      crossfade: typeof v.crossfade === "number" ? clamp(Math.round(v.crossfade), 0, CROSSFADE_MAX) : defaults.crossfade,
+      skipSilence: v.skipSilence ?? defaults.skipSilence,
+    };
   } catch {
     return defaults;
   }
@@ -70,16 +85,25 @@ export function songGainDb(song: Pick<Song, "loudness"> | null | undefined, boos
 }
 export const dbToGain = (db: number) => Math.pow(10, db / 20);
 
-/** PC 프로그램: 재생 소리를 Web Audio 로 거친다. 소리 장치가 준비되지 않으면 만들지 않는다(그때는 그냥 나온다). */
+/** 이 기기가 재생 음량을 바꿀 수 있는지(아이폰 Safari 는 음량을 못 바꿔 곡 겹쳐 넘기기를 쓸 수 없다). */
+export const volumeWorks = (() => {
+  if (typeof Audio === "undefined") return false;
+  const a = new Audio();
+  a.volume = 0.5;
+  return Math.abs(a.volume - 0.5) < 0.01;
+})();
+
+/**
+ * PC 프로그램: 재생 소리를 Web Audio 로 거친다. 소리 장치가 준비되지 않으면 만들지 않는다(그때는 그냥 나온다).
+ * 곡 겹쳐 넘기기 때문에 재생기가 둘(deck)이고, 각자 크기(곡마다 맞춤 × 겹침)를 거쳐 이퀄라이저 하나로 모인다.
+ */
 export class SoundChain {
   private ctx: AudioContext;
-  private norm: GainNode;
+  private decks: GainNode[];
   private bands: BiquadFilterNode[];
 
-  private constructor(ctx: AudioContext, audio: HTMLAudioElement) {
+  private constructor(ctx: AudioContext, els: HTMLAudioElement[]) {
     this.ctx = ctx;
-    const src = ctx.createMediaElementSource(audio);
-    this.norm = ctx.createGain();
     this.bands = BANDS.map((b, i) => {
       const f = ctx.createBiquadFilter();
       f.type = i === 0 ? "lowshelf" : i === BANDS.length - 1 ? "highshelf" : "peaking";
@@ -94,15 +118,21 @@ export class SoundChain {
     limiter.ratio.value = 20;
     limiter.attack.value = 0.003;
     limiter.release.value = 0.15;
-    let node: AudioNode = src;
-    for (const n of [this.norm, ...this.bands, limiter]) {
+    let node: AudioNode = this.bands[0];
+    for (const n of [...this.bands.slice(1), limiter]) {
       node.connect(n);
       node = n;
     }
     node.connect(ctx.destination);
+    this.decks = els.map(el => {
+      const g = ctx.createGain();
+      ctx.createMediaElementSource(el).connect(g);
+      g.connect(this.bands[0]);
+      return g;
+    });
   }
 
-  static async attach(audio: HTMLAudioElement): Promise<SoundChain | null> {
+  static async attach(els: HTMLAudioElement[]): Promise<SoundChain | null> {
     if (typeof AudioContext === "undefined") return null;
     const ctx = new AudioContext();
     if (ctx.state !== "running") {
@@ -112,13 +142,17 @@ export class SoundChain {
       void ctx.close();
       return null;
     }
-    return new SoundChain(ctx, audio);
+    return new SoundChain(ctx, els);
   }
 
-  apply(normDb: number, gains: number[]) {
+  setEq(gains: number[]) {
     const t = this.ctx.currentTime;
-    this.norm.gain.setTargetAtTime(dbToGain(normDb), t, 0.05);
     this.bands.forEach((b, i) => b.gain.setTargetAtTime(gains[i] ?? 0, t, 0.05));
+  }
+
+  /** i 번째 재생기의 크기. 겹쳐 넘기는 동안 자주 불러도 부드럽게 따라간다. */
+  setDeck(i: number, gain: number) {
+    this.decks[i]?.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.04);
   }
 
   resume() {

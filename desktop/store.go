@@ -36,6 +36,8 @@ type Song struct {
 	// 소리 크기(LUFS, 곡 전체 평균). 아직 안 쟀으면 없음. 재지 못한 파일은 LoudFail.
 	Loudness *float64 `json:"loudness,omitempty"`
 	LoudFail bool     `json:"loudFail,omitempty"`
+	// 소리가 실제로 나는 구간 [시작, 끝](초). 앞뒤 무음 건너뛰기에 쓴다. 아직 안 쟀으면 없음.
+	Edges *[2]float64 `json:"edges,omitempty"`
 }
 
 type Playlist struct {

@@ -1,7 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLibrary } from "./library";
 import { useListenTracker } from "./listening";
-import { dbToGain, eqGains, songGainDb, SoundChain, useSound } from "./sound";
+import { dbToGain, eqGains, songGainDb, SoundChain, useSound, volumeWorks } from "./sound";
 import { onPc, type Song } from "./types";
 
 type Repeat = "off" | "all" | "one";
@@ -69,9 +69,21 @@ function shuffled<T>(list: T[]) {
   return a;
 }
 
+type Fade = { from: HTMLAudioElement; to: HTMLAudioElement; t0: number; len: number };
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { songById, lib, notify } = useLibrary();
-  const [audio] = useState(() => new Audio());
+  // 재생기 둘: 곡 사이를 겹쳐 넘길 때 다음 곡은 쉬고 있던 쪽에서 시작하고, 그쪽이 「지금 재생기」가 된다.
+  const [decks] = useState(() => [new Audio(), new Audio()] as const);
+  const [audio, setAudio] = useState<HTMLAudioElement>(decks[0]);
+  const el = useRef<HTMLAudioElement>(decks[0]);
+  const deckSong = useRef<[string, string]>(["", ""]);
+  const pendingStart = useRef(new Map<HTMLAudioElement, number>());
+  const xf = useRef<Fade | null>(null);
+  const xfTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const xfToken = useRef(0);
   const [queue, setQueue] = useState<string[]>(saved.queue ?? []);
   const [base, setBase] = useState<string[]>(saved.base ?? saved.queue ?? []);
   const [index, setIndex] = useState(saved.index ?? -1);
@@ -88,7 +100,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   stopAfterRef.current = stopAfterSong;
   const fade = useRef(1);
   // 곡마다 소리 크기 맞추기(휴대폰은 음량으로 줄이기만, PC는 Web Audio 로)
-  const norm = useRef(1);
   const chain = useRef<SoundChain | null>(null);
   const chainTried = useRef(false);
   const sound = useSound();
@@ -99,27 +110,85 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const currentId = index >= 0 ? queue[index] : undefined;
   const current = (currentId && songById.get(currentId)) || null;
 
+  // 이벤트·타이머에서 늘 최신 값을 쓰도록.
+  const live = useRef({ volume, muted, sound, songById, pc });
+  live.current = { volume, muted, sound, songById, pc };
+
   useEffect(() => {
     localStorage.setItem("ns.player", JSON.stringify({ volume, muted, shuffle, repeat, queue, base, index, label }));
   }, [volume, muted, shuffle, repeat, queue, base, index, label]);
 
+  /** 무음 건너뛰기를 켰으면 소리가 처음 나는 곳, 아니면 0. */
+  const startOf = useCallback((id: string) => {
+    const e = live.current.songById.get(id)?.edges;
+    return live.current.sound.skipSilence && e && e[0] >= 0.3 ? Math.max(0, e[0] - 0.05) : 0;
+  }, []);
+
+  /** 재생기에 곡을 끼운다. 앞 무음은 파일 정보를 읽는 대로 건너뛴다. */
+  const load = useCallback(
+    (d: HTMLAudioElement, id: string) => {
+      deckSong.current[d === decks[0] ? 0 : 1] = id;
+      const s0 = startOf(id);
+      if (s0 > 0) pendingStart.current.set(d, s0);
+      else pendingStart.current.delete(d);
+      d.src = `/media/song/${id}`;
+      return s0;
+    },
+    [decks, startOf],
+  );
+
+  const restart = useCallback(() => {
+    const d = el.current;
+    d.currentTime = startOf(deckSong.current[d === decks[0] ? 0 : 1]);
+    void d.play();
+  }, [decks, startOf]);
+
+  // 두 재생기의 실제 음량: 사용자 음량 × 수면 타이머 × 곡마다 맞춤 × 겹쳐 넘기기.
+  const finishFadeRef = useRef<() => void>(() => {});
+  const applyVol = useCallback(() => {
+    const { volume: v, muted: m, sound: s, songById: byId } = live.current;
+    const x = xf.current;
+    const p = x ? clamp01((performance.now() - x.t0) / (x.len * 1000)) : 1;
+    decks.forEach((d, i) => {
+      const mix = x ? (d === x.to ? Math.sin((p * Math.PI) / 2) : d === x.from ? Math.cos((p * Math.PI) / 2) : 0) : d === el.current ? 1 : 0;
+      const song = byId.get(deckSong.current[i]);
+      d.muted = m;
+      if (chain.current) {
+        chain.current.setDeck(i, (s.normalize ? dbToGain(songGainDb(song, true)) : 1) * mix);
+        d.volume = clamp01(v * fade.current);
+      } else {
+        d.volume = clamp01(v * fade.current * (s.normalize ? Math.min(1, dbToGain(songGainDb(song, false))) : 1) * mix);
+      }
+    });
+    if (x && p >= 1) finishFadeRef.current();
+  }, [decks]);
+
+  /** 겹쳐 넘기기를 끝낸다: 앞 곡을 멈추고 비운다. 사용자가 무엇을 누르면 바로 끝낸다. */
+  const finishFade = useCallback(() => {
+    xfToken.current++;
+    if (xfTimer.current) clearInterval(xfTimer.current);
+    xfTimer.current = null;
+    const x = xf.current;
+    if (!x) return;
+    xf.current = null;
+    x.from.pause();
+    x.from.removeAttribute("src");
+    x.from.load();
+    deckSong.current[x.from === decks[0] ? 0 : 1] = "";
+    applyVol();
+  }, [decks, applyVol]);
+  finishFadeRef.current = finishFade;
+
   useEffect(() => {
-    audio.volume = Math.max(0, Math.min(1, volume * fade.current * norm.current));
-    audio.muted = muted;
-  }, [audio, volume, muted]);
+    applyVol();
+  }, [applyVol, volume, muted]);
 
   // 소리 설정이나 곡이 바뀌면 크기 맞춤·이퀄라이저를 다시 건다.
   const [chainOn, setChainOn] = useState(false);
   useEffect(() => {
-    if (chain.current) {
-      chain.current.apply(sound.normalize ? songGainDb(current, true) : 0, eqGains(sound));
-      norm.current = 1;
-    } else {
-      norm.current = sound.normalize ? Math.min(1, dbToGain(songGainDb(current, false))) : 1;
-    }
-    audio.volume = Math.max(0, Math.min(1, volume * fade.current * norm.current));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audio, current?.id, current?.loudness, sound, chainOn]);
+    chain.current?.setEq(eqGains(sound));
+    applyVol();
+  }, [applyVol, current?.id, current?.loudness, sound, chainOn]);
 
   // 보관함에서 지워진 곡은 대기열에서도 뺀다.
   useEffect(() => {
@@ -139,41 +208,54 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!current) {
       if (loadedId.current) {
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
+        finishFade();
+        el.current.pause();
+        el.current.removeAttribute("src");
+        el.current.load();
         loadedId.current = "";
       }
       return;
     }
     if (loadedId.current === current.id) return;
+    finishFade();
     loadedId.current = current.id;
-    audio.src = `/media/song/${current.id}`;
-    setTime(0);
+    setTime(load(el.current, current.id));
     setDuration(current.duration || 0);
-    if (wantPlay.current) audio.play().catch(() => setPlaying(false));
-  }, [audio, current]);
+    applyVol();
+    if (wantPlay.current) el.current.play().catch(() => setPlaying(false));
+  }, [current, load, finishFade, applyVol]);
+
+  /** 저절로 넘어갈 때 다음 곡 자리. 멈춰야 하면 -1. */
+  const autoNext = () => {
+    if (!queue.length || stopAfterRef.current || repeat === "one") return -1;
+    let ni = index + 1;
+    if (ni >= queue.length) {
+      if (repeat === "off") return -1;
+      ni = 0;
+    }
+    return ni;
+  };
 
   const step = useCallback(
     (dir: 1 | -1, auto = false) => {
       if (!queue.length) return;
+      finishFade();
+      const audio = el.current;
       if (auto && stopAfterRef.current) {
         stopAfterRef.current = false;
         setStopAfterSong(false);
         wantPlay.current = false;
+        audio.pause();
         setPlaying(false);
         window.dispatchEvent(new Event(SLEPT_EVENT));
         return;
       }
-      if (auto && repeat === "one") {
-        audio.currentTime = 0;
-        void audio.play();
-        return;
-      }
+      if (auto && repeat === "one") return restart();
       let ni = index + dir;
       if (ni >= queue.length) {
         if (repeat === "off" && auto) {
           wantPlay.current = false;
+          audio.pause();
           setPlaying(false);
           audio.currentTime = 0;
           return;
@@ -182,50 +264,131 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       if (ni < 0) ni = repeat === "off" ? 0 : queue.length - 1;
       wantPlay.current = true;
-      if (ni === index) {
-        audio.currentTime = 0;
-        void audio.play();
-        return;
-      }
+      if (ni === index) return restart();
       // 다음 곡은 화면이 다시 그려지기를 기다리지 않고 이 자리에서 끼워 튼다: 휴대폰 잠금화면에서도 곡 사이가 끊기지 않게.
       const nextId = queue[ni];
       if (nextId && nextId !== loadedId.current) {
         loadedId.current = nextId;
-        audio.src = `/media/song/${nextId}`;
+        setTime(load(audio, nextId));
+        applyVol();
         audio.play().catch(() => setPlaying(false));
-        setTime(0);
         setDuration(songById.get(nextId)?.duration || 0);
       }
       setIndex(ni);
     },
-    [audio, queue, index, repeat, songById],
+    [queue, index, repeat, songById, finishFade, restart, load, applyVol],
   );
+
+  /** 지금 곡 끝 무렵: 다음 곡을 쉬던 재생기에서 작게 시작해 서로 크기를 바꾼다. */
+  const startCrossfade = (len: number) => {
+    const ni = autoNext();
+    const nextId = ni >= 0 ? queue[ni] : undefined;
+    const song = nextId ? songById.get(nextId) : undefined;
+    if (!nextId || !song || song.missing || nextId === loadedId.current) return false;
+    const from = el.current;
+    const to = from === decks[0] ? decks[1] : decks[0];
+    const token = ++xfToken.current;
+    const s0 = load(to, nextId);
+    applyVol(); // 쉬던 재생기는 소리 0 에서 시작
+    to.play().then(
+      () => {
+        if (token !== xfToken.current || el.current !== from) {
+          to.pause();
+          return;
+        }
+        xf.current = { from, to, t0: performance.now(), len };
+        el.current = to;
+        loadedId.current = nextId;
+        setAudio(to);
+        setIndex(ni);
+        setTime(s0);
+        setDuration(song.duration || 0);
+        applyVol();
+        xfTimer.current = setInterval(applyVol, 50);
+      },
+      () => {
+        // 이 기기가 막으면 겹치지 않고 곡이 끝날 때 넘어간다.
+        if (token === xfToken.current) xfToken.current++;
+        to.removeAttribute("src");
+        deckSong.current[to === decks[0] ? 0 : 1] = "";
+        xfBlocked.current = loadedId.current;
+      },
+    );
+    return true;
+  };
+  const xfBlocked = useRef("");
+  const xfPending = useRef("");
+
+  /** 재생 위치마다: 겹쳐 넘기기를 시작하거나, 끝 무음에 닿으면 다음 곡으로. */
+  const onTick = () => {
+    const audio = el.current;
+    const id = loadedId.current;
+    if (xf.current || audio.paused || !id) return;
+    const song = songById.get(id);
+    const { sound: s } = live.current;
+    const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : song?.duration || 0;
+    if (!dur) return;
+    const e = s.skipSilence ? song?.edges : undefined;
+    const end = e && e[1] > 0 ? Math.min(e[1], dur) : dur;
+    const left = end - audio.currentTime;
+    const canFade =
+      s.crossfade > 0 && volumeWorks && (live.current.pc || document.visibilityState === "visible") &&
+      end - startOf(id) > s.crossfade * 3 && xfBlocked.current !== id && xfPending.current !== id;
+    if (canFade && left <= s.crossfade && left > 0.4) {
+      xfPending.current = id;
+      if (startCrossfade(Math.max(1, left))) return;
+    }
+    if (end < dur - 0.5 && left <= 0.05) stepRef.current(1, true);
+  };
+  const tickRef = useRef(onTick);
+  tickRef.current = onTick;
 
   const pcRef = useRef(pc);
   pcRef.current = pc;
   const stepRef = useRef(step);
   stepRef.current = step;
 
+  // 앞 무음 건너뛰기: 파일 정보를 읽으면 소리가 나는 곳으로 옮긴다.
+  useEffect(() => {
+    const offs = decks.map(d => {
+      const fn = () => {
+        const s0 = pendingStart.current.get(d);
+        pendingStart.current.delete(d);
+        if (s0 && d.currentTime < s0) d.currentTime = s0;
+      };
+      d.addEventListener("loadedmetadata", fn);
+      return () => d.removeEventListener("loadedmetadata", fn);
+    });
+    return () => offs.forEach(f => f());
+  }, [decks]);
+
   useEffect(() => {
     const on = (ev: string, fn: () => void) => {
-      audio.addEventListener(ev, fn);
-      return () => audio.removeEventListener(ev, fn);
+      const h = () => {
+        if (audio === el.current) fn();
+      };
+      audio.addEventListener(ev, h);
+      return () => audio.removeEventListener(ev, h);
     };
     const offs = [
-      on("timeupdate", () => setTime(audio.currentTime)),
+      on("timeupdate", () => {
+        setTime(audio.currentTime);
+        tickRef.current();
+      }),
       on("durationchange", () => Number.isFinite(audio.duration) && setDuration(audio.duration)),
       on("play", () => {
         setPlaying(true);
         chain.current?.resume();
         if (pcRef.current && !chainTried.current) {
           chainTried.current = true;
-          void SoundChain.attach(audio).then(c => {
+          void SoundChain.attach([...decks]).then(c => {
             if (!c) return void (chainTried.current = false);
             chain.current = c;
             setChainOn(true);
           });
         }
       }),
+      on("playing", () => setPlaying(true)),
       on("pause", () => setPlaying(false)),
       on("ended", () => stepRef.current(1, true)),
       on("error", () => {
@@ -234,8 +397,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         notify("이 노래 파일을 열지 못했어요. 파일이 옮겨졌거나 지워졌는지 확인해 주세요.", "error");
       }),
     ];
+    if (!audio.paused) setPlaying(true);
     return () => offs.forEach(f => f());
-  }, [audio, notify]);
+  }, [audio, decks, notify]);
 
   const playList = useCallback<PlayerCtx["playList"]>(
     (ids, startId, lbl = "", opts) => {
@@ -244,6 +408,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         notify("재생할 수 있는 노래가 없어요.", "error");
         return;
       }
+      finishFade();
       const useShuffle = opts?.shuffle ?? shuffle;
       if (opts?.shuffle !== undefined) setShuffle(opts.shuffle);
       const first = startId && playable.includes(startId) ? startId : useShuffle ? undefined : playable[0];
@@ -254,13 +419,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setLabel(lbl);
       wantPlay.current = true;
       const ni = first ? order.indexOf(first) : 0;
-      if (order[ni] === loadedId.current) {
-        audio.currentTime = 0;
-        void audio.play();
-      }
+      if (order[ni] === loadedId.current) restart();
       setIndex(ni);
     },
-    [audio, songById, shuffle, notify],
+    [songById, shuffle, notify, finishFade, restart],
   );
 
   const value = useMemo<PlayerCtx>(
@@ -268,18 +430,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       current, playing, time, duration, queue, index, label, shuffle, repeat, volume, muted, playList,
       toggle: () => {
         if (!current) return;
-        if (audio.paused) {
+        finishFade();
+        const a = el.current;
+        if (a.paused) {
           wantPlay.current = true;
-          audio.play().catch(() => notify("재생하지 못했어요.", "error"));
+          a.play().catch(() => notify("재생하지 못했어요.", "error"));
         } else {
           wantPlay.current = false;
-          audio.pause();
+          a.pause();
         }
       },
       next: () => step(1),
-      prev: () => (audio.currentTime > 3 ? (audio.currentTime = 0) : step(-1)),
+      prev: () => {
+        const a = el.current;
+        if (a.currentTime > startOf(loadedId.current) + 3) {
+          finishFade();
+          a.currentTime = startOf(loadedId.current);
+        } else step(-1);
+      },
       seek: t => {
-        audio.currentTime = t;
+        finishFade();
+        xfPending.current = "";
+        el.current.currentTime = t;
         setTime(t);
       },
       setVolume: v => {
@@ -311,38 +483,40 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       jumpTo: i => {
         if (i < 0 || i >= queue.length) return;
+        finishFade();
         wantPlay.current = true;
-        if (i === index) {
-          audio.currentTime = 0;
-          void audio.play();
-        } else setIndex(i);
+        if (i === index) restart();
+        else setIndex(i);
       },
       release: songId => {
+        if (deckSong.current.includes(songId)) finishFade();
         if (loadedId.current !== songId) return;
         wantPlay.current = false;
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
+        const a = el.current;
+        a.pause();
+        a.removeAttribute("src");
+        a.load();
         loadedId.current = "";
         setIndex(-1);
       },
       setFade: f => {
-        fade.current = Math.max(0, Math.min(1, f));
-        audio.volume = Math.max(0, Math.min(1, volume * fade.current * norm.current));
+        fade.current = clamp01(f);
+        applyVol();
       },
       pause: () => {
         wantPlay.current = false;
-        audio.pause();
+        finishFade();
+        el.current.pause();
       },
       resume: () => {
         if (!current) return;
         wantPlay.current = true;
-        audio.play().catch(() => setPlaying(false));
+        el.current.play().catch(() => setPlaying(false));
       },
       stopAfterSong,
       setStopAfterSong,
     }),
-    [audio, current, playing, time, duration, queue, base, index, label, shuffle, repeat, volume, muted, playList, step, notify, songById, stopAfterSong],
+    [current, playing, time, duration, queue, base, index, label, shuffle, repeat, volume, muted, playList, step, notify, songById, stopAfterSong, finishFade, restart, startOf, applyVol],
   );
 
   // 미디어 키·Windows 재생 알림·휴대폰 잠금화면과 연결. 처리기는 한 번만 달고, 늘 최신 동작을 부른다.
@@ -358,12 +532,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         /* 이 브라우저에는 없는 동작 */
       }
     };
-    set("play", () => audio.paused && actions.current.toggle());
-    set("pause", () => !audio.paused && actions.current.toggle());
+    set("play", () => el.current.paused && actions.current.toggle());
+    set("pause", () => !el.current.paused && actions.current.toggle());
     set("previoustrack", () => actions.current.prev());
     set("nexttrack", () => actions.current.next());
     set("seekto", d => d.seekTime !== undefined && actions.current.seek(d.seekTime));
-  }, [audio]);
+  }, []);
 
   useEffect(() => {
     const ms = navigator.mediaSession;
@@ -403,7 +577,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useListenTracker(audio, current?.id ?? null);
 
   // 휴대폰 연결이 끊겨 보관함 화면이 내려가면 소리도 멈춘다.
-  useEffect(() => () => audio.pause(), [audio]);
+  useEffect(() => () => decks.forEach(d => d.pause()), [decks]);
 
   return <Ctx value={value}>{children}</Ctx>;
 }

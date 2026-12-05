@@ -18,6 +18,8 @@ export type Song = {
   /** 소리 크기(LUFS). 아직 안 쟀으면 없다. */
   loudness?: number;
   loudFail?: boolean;
+  /** 소리가 실제로 나는 구간 [시작, 끝](초). 앞뒤 무음 건너뛰기에 쓴다. */
+  edges?: [number, number];
 };
 
 export type Playlist = { id: string; name: string; songIds: string[]; createdAt: number };

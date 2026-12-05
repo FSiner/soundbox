@@ -32,6 +32,9 @@ func (a *App) routes() *http.ServeMux {
 	m.HandleFunc("DELETE /api/playlists/{id}", a.deletePlaylist)
 	m.HandleFunc("PATCH /api/songs/{id}", a.updateSong)
 	m.HandleFunc("DELETE /api/songs/{id}", a.deleteSong)
+	m.HandleFunc("GET /api/songs/{id}/lyrics", a.getLyrics)
+	m.HandleFunc("PUT /api/songs/{id}/lyrics", a.putLyrics)
+	m.HandleFunc("DELETE /api/songs/{id}/lyrics", a.deleteLyrics)
 	m.HandleFunc("POST /api/songs/{id}/reveal", a.pcOnly(a.revealSong))
 	m.HandleFunc("POST /api/open-folder", a.pcOnly(a.openFolder))
 	m.HandleFunc("POST /api/open-url", a.pcOnly(a.openLink))
@@ -412,6 +415,7 @@ func (a *App) deleteSong(w http.ResponseWriter, r *http.Request) {
 	if s.Cover != "" {
 		_ = os.Remove(filepath.Join(a.paths.Covers, s.Cover))
 	}
+	_ = os.Remove(a.lyricsPath(s.ID))
 	_ = a.store.Update(func(l *Library) error {
 		songs := l.Songs[:0]
 		for _, x := range l.Songs {

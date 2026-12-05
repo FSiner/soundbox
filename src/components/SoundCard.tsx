@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useLibrary } from "../lib/library";
-import { BANDS, EQ_MAX, EQ_PRESETS, eqGains, setSound, useSound } from "../lib/sound";
+import { BANDS, CROSSFADE_MAX, EQ_MAX, EQ_PRESETS, eqGains, setSound, useSound, volumeWorks } from "../lib/sound";
 import { onPc } from "../lib/types";
 import { Switch } from "./AlarmSection";
 import { Card } from "./Page";
@@ -49,7 +49,7 @@ export function SoundCard() {
   const pc = onPc(lib);
   const gains = eqGains(s);
   const songs = lib?.songs ?? [];
-  const measured = songs.filter(x => x.loudness != null || x.loudFail).length;
+  const measured = songs.filter(x => (x.loudness != null && x.edges != null) || x.loudFail).length;
 
   const setBand = (i: number, v: number) => {
     const next = [...gains];
@@ -70,11 +70,46 @@ export function SoundCard() {
           </p>
           {songs.length > 0 && measured < songs.length && (
             <p className="mt-1.5 text-xs font-semibold text-brass-ink" aria-live="polite">
-              {lib?.remote ? "PC에서" : "뒤에서"} 곡마다 소리 크기를 재는 중이에요 ({measured.toLocaleString()}/{songs.length.toLocaleString()}곡)
+              {lib?.remote ? "PC에서" : "뒤에서"} 곡마다 소리 크기와 앞뒤 무음을 재는 중이에요 ({measured.toLocaleString()}/{songs.length.toLocaleString()}곡)
             </p>
           )}
         </div>
         <Switch on={s.normalize} onChange={v => setSound({ normalize: v })} label="곡마다 소리 크기 맞추기" />
+      </div>
+
+      <div className="mt-5 border-t border-line/70 pt-4">
+        <p className="font-semibold">곡 사이 부드럽게 넘기기</p>
+        {volumeWorks ? (
+          <>
+            <p className="mt-1 text-sm text-mute">
+              곡이 끝날 무렵 소리가 작아지는 동안 다음 곡이 겹쳐 시작돼요.
+              {!pc && " 휴대폰에서는 화면이 켜져 있을 때만 겹치고, 꺼져 있으면 바로 이어서 틀어요."}
+            </p>
+            <div className="mt-3 flex max-w-md items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={CROSSFADE_MAX}
+                step={1}
+                value={s.crossfade}
+                onChange={e => setSound({ crossfade: Number(e.target.value) })}
+                aria-label="겹쳐 넘기는 시간"
+                aria-valuetext={s.crossfade ? `${s.crossfade}초` : "끔"}
+                className="min-w-0 flex-1 accent-brass"
+              />
+              <span className="w-12 shrink-0 text-right text-sm font-semibold tabular-nums">{s.crossfade ? `${s.crossfade}초` : "끔"}</span>
+            </div>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-mute">이 기기는 재생 음량을 바꿀 수 없어서 곡을 겹쳐 넘길 수 없어요. 앞뒤 무음 건너뛰기는 쓸 수 있어요.</p>
+        )}
+        <div className="mt-4 flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">앞뒤 무음 건너뛰기</p>
+            <p className="mt-0.5 text-sm text-mute">곡 처음과 끝에 소리 없이 비어 있는 부분을 건너뛰어 바로 다음 곡으로 넘어가요.</p>
+          </div>
+          <Switch on={s.skipSilence} onChange={v => setSound({ skipSilence: v })} label="앞뒤 무음 건너뛰기" />
+        </div>
       </div>
 
       <div className="mt-5 border-t border-line/70 pt-4">
