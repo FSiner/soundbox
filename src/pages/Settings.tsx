@@ -41,7 +41,7 @@ export default function Settings() {
 
   const rows = [
     { name: "yt-dlp", role: "유튜브에서 소리를 받아요", ok: tools?.ytDlp, note: tools?.ytDlpVersion },
-    { name: "FFmpeg", role: "MP3·WAV로 바꾸고 표지를 붙여요", ok: tools?.ffmpeg },
+    { name: "FFmpeg", role: "MP3로 바꾸고 표지를 붙여요", ok: tools?.ffmpeg },
     { name: lib?.android ? "QuickJS" : "Deno", role: "유튜브 영상 정보를 풀어 읽을 때 써요", ok: tools?.deno },
   ];
 

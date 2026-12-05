@@ -90,7 +90,7 @@ export function ToolsBanner() {
             <p className="text-sm text-mute">
               {tools.error
                 ? "인터넷 연결을 확인하고 다시 받아 주세요."
-                : `유튜브에서 받고 MP3·WAV로 바꾸는 도구(약 160MB)를 ${lib?.remote ? "PC" : "이 PC"}에 넣어 둬요. 링크를 넣어도 자동으로 시작돼요.`}
+                : `유튜브에서 받고 MP3로 바꾸는 도구(약 160MB)를 ${lib?.remote ? "PC" : "이 PC"}에 넣어 둬요. 링크를 넣어도 자동으로 시작돼요.`}
             </p>
           </>
         )}

@@ -18,7 +18,7 @@ type LibraryCtx = {
   toast: Toast | null;
   notify: (text: string, tone?: Toast["tone"]) => void;
   refresh: () => Promise<void>;
-  addLinks: (text: string, format: "mp3" | "wav", quality: string, categoryId: string, playlistId?: string) => Promise<number>;
+  addLinks: (text: string, quality: string, categoryId: string, playlistId?: string) => Promise<number>;
   createCategory: (name: string) => Promise<Category>;
   updateCategory: (id: string, patch: { name?: string; color?: string }) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
@@ -152,8 +152,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     };
     return {
       lib, loadError, disconnected, jobs, pausedUntil, loginMode, tools, toast, notify, refresh, songById,
-      addLinks: async (text, format, quality, categoryId, playlistId = "") => {
-        const r = await api<{ added: number; jobs: Job[] }>("/api/jobs", { method: "POST", body: { text, format, quality, categoryId, playlistId } });
+      addLinks: async (text, quality, categoryId, playlistId = "") => {
+        const r = await api<{ added: number; jobs: Job[] }>("/api/jobs", { method: "POST", body: { text, format: "mp3", quality, categoryId, playlistId } });
         applyJobs(r.jobs);
         void pollJobs();
         return r.added;

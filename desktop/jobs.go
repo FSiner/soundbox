@@ -447,9 +447,8 @@ func (a *App) createJobs(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "요청을 읽지 못했어요.")
 		return
 	}
-	if in.Format != "wav" {
-		in.Format = "mp3"
-	}
+	// 유튜브 소리는 원래 손실 압축이라 WAV 로 받아도 음질이 나아지지 않는다. 늘 MP3 로 받는다.
+	in.Format = "mp3"
 	if _, err := strconv.Atoi(in.Quality); err != nil {
 		in.Quality = "192"
 	}

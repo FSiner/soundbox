@@ -7,7 +7,7 @@ const NEW = "__new__";
 
 function remembered() {
   try {
-    return JSON.parse(localStorage.getItem("ns.add") || "{}") as { format?: "mp3" | "wav"; quality?: string };
+    return JSON.parse(localStorage.getItem("ns.add") || "{}") as { quality?: string };
   } catch {
     return {};
   }
@@ -26,7 +26,6 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
   const { lib, addLinks, createCategory, notify } = useLibrary();
   const dialogs = useDialogs();
   const [text, setText] = useState(initialText);
-  const [format, setFormat] = useState<"mp3" | "wav">(remembered().format ?? "mp3");
   const [quality, setQuality] = useState(remembered().quality ?? "192");
   const [categoryId, setCategoryId] = useState(defaultCategory);
   const [busy, setBusy] = useState(false);
@@ -34,7 +33,7 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
   const area = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => setCategoryId(defaultCategory), [defaultCategory]);
-  useEffect(() => localStorage.setItem("ns.add", JSON.stringify({ format, quality })), [format, quality]);
+  useEffect(() => localStorage.setItem("ns.add", JSON.stringify({ quality })), [quality]);
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -58,7 +57,7 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
     setBusy(true);
     setError("");
     try {
-      const n = await addLinks(text, format, quality, categoryId, playlist?.id);
+      const n = await addLinks(text, quality, categoryId, playlist?.id);
       setText("");
       onDone?.();
       notify(n > 0 ? `${n}개를 받기 시작했어요. 다 받으면 목록에 나타나요.` : "이미 받는 중인 링크예요.");
@@ -69,7 +68,6 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
     }
   };
 
-  const seg = (on: boolean) => `whitespace-nowrap rounded px-3 py-1.5 text-sm font-semibold ${on ? "bg-ink text-on-ink" : "text-mute hover:text-ink"}`;
 
   return (
     <form
@@ -99,22 +97,14 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
           className="scroll-thin min-h-11 min-w-0 resize-none rounded-md border border-line px-3 py-2.5 leading-normal outline-none placeholder:text-mute/80 focus:border-ink sm:col-start-1 sm:row-start-1"
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:col-span-2 sm:row-start-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 whitespace-nowrap text-mute" id="fmt-label">저장 형식</span>
-            <div role="radiogroup" aria-labelledby="fmt-label" className="flex shrink-0 rounded-md border border-line p-0.5">
-              <button type="button" role="radio" aria-checked={format === "mp3"} className={seg(format === "mp3")} onClick={() => setFormat("mp3")}>MP3</button>
-              <button type="button" role="radio" aria-checked={format === "wav"} className={seg(format === "wav")} onClick={() => setFormat("wav")}>WAV</button>
-            </div>
-            {format === "mp3" ? (
-              <select aria-label="MP3 음질" value={quality} onChange={e => setQuality(e.target.value)} className="min-w-0 rounded-md border border-line bg-paper px-2 py-1.5">
-                <option value="320">320kbps (최고)</option>
-                <option value="192">192kbps (권장)</option>
-                <option value="128">128kbps (작은 파일)</option>
-              </select>
-            ) : (
-              <span className="whitespace-nowrap text-mute">무손실 · 파일이 커요</span>
-            )}
-          </div>
+          <label className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 whitespace-nowrap text-mute">MP3 음질</span>
+            <select value={quality} onChange={e => setQuality(e.target.value)} className="min-w-0 rounded-md border border-line bg-paper px-2 py-1.5">
+              <option value="320">320kbps (최고)</option>
+              <option value="192">192kbps (권장)</option>
+              <option value="128">128kbps (작은 파일)</option>
+            </select>
+          </label>
           <label className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 whitespace-nowrap text-mute">담을 카테고리</span>
             <select value={categoryId} onChange={e => void pickCategory(e.target.value)} className="min-w-0 max-w-48 rounded-md border border-line bg-paper px-2 py-1.5">
