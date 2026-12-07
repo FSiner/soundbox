@@ -153,7 +153,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return {
       lib, loadError, disconnected, jobs, pausedUntil, loginMode, tools, toast, notify, refresh, songById,
       addLinks: async (text, quality, categoryId, playlistId = "") => {
-        const r = await api<{ added: number; jobs: Job[] }>("/api/jobs", { method: "POST", body: { text, format: "mp3", quality, categoryId, playlistId } });
+        const r = await api<{ added: number; jobs: Job[] }>("/api/jobs", { method: "POST", body: { text, format: quality === "original" ? "original" : "mp3", quality: quality === "original" ? "" : quality, categoryId, playlistId } });
         applyJobs(r.jobs);
         void pollJobs();
         return r.added;

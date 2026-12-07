@@ -338,6 +338,19 @@ func (j *Jobs) run(ctx context.Context, job *Job) {
 	j.mu.Unlock()
 }
 
+// originalFormat: 다시 압축하지 않고 유튜브가 보낸 소리 그대로 받기. 곡의 형식은 실제 확장자(opus·m4a)가 된다.
+const originalFormat = "original"
+
+var originalExts = map[string]bool{".opus": true, ".m4a": true, ".ogg": true, ".webm": true, ".aac": true, ".mp3": true}
+
+// sameFormat: 이미 받은 곡이 이 받기 방식으로 받은 것인지.
+func sameFormat(songFormat, jobFormat string) bool {
+	if jobFormat == originalFormat {
+		return songFormat != "mp3" && songFormat != "wav"
+	}
+	return songFormat == jobFormat
+}
+
 type ytInfo struct {
 	ID       string  `json:"id"`
 	Title    string  `json:"title"`
@@ -362,7 +375,9 @@ func (a *App) importDownload(job *Job, work string) (Song, error) {
 			if b, err := os.ReadFile(p); err == nil {
 				_ = json.Unmarshal(b, &info)
 			}
-		case strings.EqualFold(filepath.Ext(name), "."+job.Format):
+		case strings.HasSuffix(name, ".json"):
+		case strings.EqualFold(filepath.Ext(name), "."+job.Format),
+			job.Format == originalFormat && originalExts[strings.ToLower(filepath.Ext(name))]:
 			audio = p
 		case strings.EqualFold(filepath.Ext(name), ".jpg"):
 			cover = p
@@ -390,14 +405,15 @@ func (a *App) importDownload(job *Job, work string) (Song, error) {
 	if info.ID != "" {
 		base += " [" + info.ID + "]"
 	}
-	dest := uniquePath(a.paths.Songs, base, "."+job.Format)
+	ext := strings.ToLower(filepath.Ext(audio))
+	dest := uniquePath(a.paths.Songs, base, ext)
 	if err := moveFile(audio, dest); err != nil {
 		return Song{}, errors.New("노래 파일을 보관함으로 옮기지 못했어요: " + err.Error())
 	}
 	mediaChanged(dest)
 	st, _ := os.Stat(dest)
 	song := Song{ID: newID("s_"), VideoID: info.ID, Title: strings.TrimSpace(title), Artist: strings.TrimSpace(artist),
-		Duration: info.Duration, Format: job.Format, File: filepath.Base(dest), CategoryID: job.CategoryID,
+		Duration: info.Duration, Format: strings.TrimPrefix(ext, "."), File: filepath.Base(dest), CategoryID: job.CategoryID,
 		SourceURL: job.URL, AddedAt: nowMs()}
 	if info.URL != "" {
 		song.SourceURL = info.URL
@@ -447,10 +463,14 @@ func (a *App) createJobs(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "요청을 읽지 못했어요.")
 		return
 	}
-	// 유튜브 소리는 원래 손실 압축이라 WAV 로 받아도 음질이 나아지지 않는다. 늘 MP3 로 받는다.
-	in.Format = "mp3"
-	if _, err := strconv.Atoi(in.Quality); err != nil {
-		in.Quality = "192"
+	// 유튜브 소리는 원래 손실 압축이라 WAV 로 받아도 음질이 나아지지 않는다. MP3 아니면 원본 그대로.
+	if in.Format == originalFormat {
+		in.Quality = ""
+	} else {
+		in.Format = "mp3"
+		if _, err := strconv.Atoi(in.Quality); err != nil {
+			in.Quality = "192"
+		}
 	}
 	if !a.store.CategoryExists(in.CategoryID) {
 		in.CategoryID = ""

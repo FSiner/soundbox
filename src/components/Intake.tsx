@@ -123,7 +123,7 @@ function statusText(j: Job, tools: Tools | null) {
     case "downloading":
       return `받는 중 ${Math.floor(j.progress)}%`;
     case "converting":
-      return `${j.format.toUpperCase()}로 바꾸는 중`;
+      return j.format === "original" ? "파일로 정리하는 중" : `${j.format.toUpperCase()}로 바꾸는 중`;
     case "done":
       return j.message || "보관함에 담았어요";
     case "skipped":
@@ -230,7 +230,7 @@ export function JobList() {
                 <p className={`truncate text-xs ${j.status === "error" ? "text-danger" : "text-mute"}`}>{statusText(j, tools)}</p>
                 {busy && j.status !== "queued" && <Progress pct={pct} />}
               </div>
-              <span className="rounded border border-line px-1.5 py-px text-[11px] font-bold tracking-wide text-mute">{j.format.toUpperCase()}</span>
+              <span className="rounded border border-line px-1.5 py-px text-[11px] font-bold tracking-wide text-mute">{j.format === "original" ? "원본" : j.format.toUpperCase()}</span>
               {song && !song.missing && (
                 <button type="button" className={iconBtn} aria-label={`${song.title} 듣기`} title="듣기" onClick={() => player.playList([song.id], song.id, "방금 받은 노래")}>
                   <Play size={15} fill="currentColor" />

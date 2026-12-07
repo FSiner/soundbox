@@ -45,6 +45,7 @@ func newApp(paths Paths, dev bool) (*App, error) {
 		".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8",
 		".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".png": "image/png",
 		".jpg": "image/jpeg", ".ico": "image/x-icon", ".mp3": "audio/mpeg", ".wav": "audio/wav",
+		".opus": "audio/ogg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".webm": "audio/webm",
 		".webmanifest": "application/manifest+json",
 	} {
 		_ = mime.AddExtensionType(ext, typ)

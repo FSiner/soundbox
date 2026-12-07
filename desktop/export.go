@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -164,9 +165,9 @@ func (a *App) downloadSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	typ := "audio/mpeg"
-	if s.Format == "wav" {
-		typ = "audio/wav"
+	typ := mime.TypeByExtension("." + s.Format)
+	if typ == "" {
+		typ = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))

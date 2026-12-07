@@ -27,7 +27,7 @@ const (
 	preferredPort = 47823
 )
 
-var appVersion = "1.6.1"
+var appVersion = "1.6.2"
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8090", "개발 모드에서 들을 주소")

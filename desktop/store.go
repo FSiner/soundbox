@@ -180,7 +180,7 @@ func (s *Store) FindVideo(videoID, format string) (Song, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, x := range s.lib.Songs {
-		if x.VideoID == videoID && x.Format == format {
+		if x.VideoID == videoID && sameFormat(x.Format, format) {
 			return x, true
 		}
 	}

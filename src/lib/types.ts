@@ -6,7 +6,7 @@ export type Song = {
   title: string;
   artist: string;
   duration: number;
-  format: "mp3" | "wav";
+  format: string; // 파일 확장자: mp3·wav·opus·m4a
   file: string;
   cover: string;
   categoryId: string;
@@ -63,7 +63,7 @@ export type JobStatus = "queued" | "starting" | "tools" | "fetching" | "download
 export type Job = {
   id: string;
   url: string;
-  format: "mp3" | "wav";
+  format: "mp3" | "original";
   quality: string;
   categoryId: string;
   playlistId: string;

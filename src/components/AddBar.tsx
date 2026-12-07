@@ -26,7 +26,7 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
   const { lib, addLinks, createCategory, notify } = useLibrary();
   const dialogs = useDialogs();
   const [text, setText] = useState(initialText);
-  const [quality, setQuality] = useState(remembered().quality ?? "192");
+  const [quality, setQuality] = useState(remembered().quality ?? "original");
   const [categoryId, setCategoryId] = useState(defaultCategory);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -98,11 +98,12 @@ export function AddBar({ defaultCategory = "", playlist, autoFocus = false, init
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:col-span-2 sm:row-start-2">
           <label className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 whitespace-nowrap text-mute">MP3 음질</span>
+            <span className="shrink-0 whitespace-nowrap text-mute">음질</span>
             <select value={quality} onChange={e => setQuality(e.target.value)} className="min-w-0 rounded-md border border-line bg-paper px-2 py-1.5">
-              <option value="320">320kbps (최고)</option>
-              <option value="192">192kbps (권장)</option>
-              <option value="128">128kbps (작은 파일)</option>
+              <option value="original">원본 그대로 (가장 좋은 소리)</option>
+              <option value="320">MP3 320kbps</option>
+              <option value="192">MP3 192kbps</option>
+              <option value="128">MP3 128kbps (작은 파일)</option>
             </select>
           </label>
           <label className="flex min-w-0 items-center gap-2">

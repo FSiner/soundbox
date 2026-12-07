@@ -523,20 +523,25 @@ type progressEvent struct {
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
-// Download 는 job 의 링크를 work 폴더에 <id>.mp3|wav, <id>.jpg, <id>.info.json 으로 받는다.
+// Download 는 job 의 링크를 work 폴더에 <id>.mp3(원본이면 .opus|.m4a), <id>.jpg, <id>.info.json 으로 받는다.
 func (t *Tools) Download(ctx context.Context, job *Job, work string, on func(progressEvent)) error {
 	out := strings.ReplaceAll(work, "%", "%%") + string(os.PathSeparator) + "%(id)s.%(ext)s"
 	args := append(t.baseArgs(),
 		"--newline", "--no-mtime", "--no-playlist",
 		"--match-filter", "!is_live & live_status!=is_upcoming",
-		"-f", "bestaudio/best",
-		"-x", "--audio-format", job.Format,
+		"-x",
 		"--write-info-json", "--no-write-playlist-metafiles",
 		"--write-thumbnail", "--convert-thumbnails", "jpg",
 		"--progress-template", "download:NSPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(info.title)s",
 		"--progress-template", "postprocess:NSPOST %(progress.postprocessor)s",
 		"-o", out,
 	)
+	if job.Format == originalFormat {
+		// 다시 압축하지 않고 유튜브가 보낸 소리를 그대로 담는다(보통 Opus, 없으면 AAC).
+		args = append(args, "-f", "bestaudio[acodec=opus]/bestaudio[ext=m4a]/bestaudio/best", "--audio-format", "best", "--embed-metadata")
+	} else {
+		args = append(args, "-f", "bestaudio/best", "--audio-format", job.Format)
+	}
 	if job.Format == "mp3" {
 		args = append(args, "--audio-quality", job.Quality+"K", "--embed-metadata", "--embed-thumbnail")
 	}
