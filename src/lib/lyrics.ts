@@ -18,6 +18,8 @@ export type LyricsDoc = {
   approx?: boolean;
   manual?: boolean;
   at?: number;
+  /** 찾은 방법의 판(LOOKUP_V). */
+  v?: number;
 };
 
 export type LrcLine = { t: number; text: string };
@@ -82,7 +84,8 @@ function stripNoise(t: string) {
     .replace(/【[^】]*】|\[[^\]]*\]|〖[^〗]*〗/g, " ")
     .replace(/\(([^)]*)\)/g, (all, inner: string) => (NOISE.test(inner) ? " " : all))
     .replace(/\b(official\s*(music\s*)?(video|audio|mv)|lyrics?\s*video|m\/v|mv)\b/gi, " ")
-    .replace(/\s[|｜/].*$/, " ")
+    .replace(/\s(?:[|｜/]|l\s).*$/, " ")
+    .replace(/^\s*\d{1,3}\.\s+/, "")
     .replace(/#\S+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -116,13 +119,31 @@ export function guessTrack(song: Pick<Song, "title" | "artist">): { track: strin
   return { track: track || t, artist };
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[\s()[\]'"’‘.,!?·\-_~]/g, "");
+const norm = (s: string) => s.toLowerCase().replace(/[\s()[\]'"’‘.,!?·\-_~&:/]/g, "");
 
-async function search(params: { [k: string]: string }): Promise<Record[]> {
-  const res = await fetch(`${BASE}/api/search?${new URLSearchParams(params)}`, { headers: { "Lrclib-Client": CLIENT } });
-  if (res.status === 404) return [];
-  if (!res.ok) throw new Error(`lrclib ${res.status}`);
-  return res.json();
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+let queue: Promise<unknown> = Promise.resolve();
+
+// LRCLIB 은 짧은 시간에 많이 물으면 429(잠깐 기다리라)를 돌려준다. 한 번에 하나씩 묻고, 429 면 조금 쉬었다 다시 묻는다.
+function search(params: { [k: string]: string }): Promise<Record[]> {
+  const run = async () => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`${BASE}/api/search?${new URLSearchParams(params)}`, { headers: { "Lrclib-Client": CLIENT } });
+      if (res.status === 404) return [];
+      if ((res.status === 429 || res.status >= 500) && attempt < 3) {
+        const after = Number(res.headers.get("Retry-After"));
+        await wait(after > 0 && after < 30 ? after * 1000 : 1500 * 2 ** attempt);
+        continue;
+      }
+      if (!res.ok) throw new Error(`lrclib ${res.status}`);
+      const out = (await res.json()) as Record[];
+      await wait(200);
+      return out;
+    }
+  };
+  const job = queue.then(run, run);
+  queue = job.catch(() => {});
+  return job;
 }
 
 export async function searchLyrics(q: string): Promise<Record[]> {
@@ -147,45 +168,81 @@ export function docFromRecord(r: Record, songDuration: number): LyricsDoc {
   return toDoc(r, Math.abs(r.duration - songDuration) > 4, true);
 }
 
-/** 곡 길이가 가깝고(±4초), 시간이 붙은 가사를 먼저 고른다. 길이가 많이 달라도 이름이 맞으면 「어긋날 수 있음」으로 쓴다. */
-function pick(records: Record[], song: Song, track: string, artist: string): LyricsDoc | null {
-  const usable = records.filter(r => r.syncedLyrics || r.plainLyrics || r.instrumental);
-  if (!usable.length) return null;
-  const score = (r: Record) => Math.abs(r.duration - song.duration) - (r.syncedLyrics ? 1.5 : 0);
-  const close = usable.filter(r => Math.abs(r.duration - song.duration) <= 4).sort((a, b) => score(a) - score(b));
-  if (close.length) return toDoc(close[0], false);
-  const nt = norm(track);
-  const na = norm(artist);
-  const named = usable
-    .filter(r => {
-      const rt = norm(r.trackName);
-      const ra = norm(r.artistName);
-      const tOk = nt.length >= 2 && (rt.includes(nt) || nt.includes(rt));
-      const aOk = !na || ra.includes(na) || na.includes(ra) || norm(song.title).includes(ra);
-      return tOk && aOk;
-    })
-    .sort((a, b) => score(a) - score(b));
-  return named.length ? toDoc(named[0], true) : null;
+/** 이름 하나를 비교할 열쇠 여러 개로: 「아이유(IU)」→ 아이유·iu, 「aespa 에스파」→ aespa·에스파. */
+function keys(name: string): string[] {
+  const out = new Set<string>();
+  const add = (x: string) => {
+    const n = norm(x);
+    if (n.length >= 2 || /[^\x00-\x7f]/.test(n)) out.add(n);
+  };
+  add(name);
+  const outside = name.replace(/\([^)]*\)/g, " ");
+  add(outside);
+  for (const m of name.matchAll(/\(([^)]+)\)/g)) add(m[1]);
+  // 한글과 로마자가 섞여 있으면 따로도 본다.
+  for (const part of outside.match(/[\p{Script=Hangul}\s]+|[^\p{Script=Hangul}]+/gu) ?? []) if (part.trim()) add(part);
+  return [...out].filter(Boolean);
 }
 
-async function lookup(song: Song): Promise<LyricsDoc> {
+const overlap = (a: string[], b: string[]) => a.some(x => b.some(y => x === y || (Math.min(x.length, y.length) >= 2 && (x.includes(y) || y.includes(x)))));
+
+// 원곡이 아닌 판(일본어판·연주곡·리믹스 등). 유튜브 제목에도 같은 말이 없으면 뒤로 미룬다.
+const VARIANT = /(japanese|jpn?\s*ver|日本語|english\s*ver|chinese|inst|instrumental|\bmr\b|karaoke|remix|sped\s*up|slowed|acoustic|live|cover|nightcore|8d|연주|반주)/i;
+
+/** 이름이 맞는 기록 가운데 길이가 가깝고(±4초) 시간이 붙은 가사를 먼저 고른다. 길이가 많이 다르면 「어긋날 수 있음」. */
+function pick(records: Record[], song: Song, track: string, artist: string): { doc: LyricsDoc; tier: number } | null {
+  const wantsInst = /(inst|instrumental|\bmr\b|연주|반주|bgm)/i.test(song.title);
+  const tk = keys(track);
+  const ak = artist ? keys(artist) : [];
+  const titleN = norm(song.title);
+  const cands = records
+    .filter(r => r.syncedLyrics || r.plainLyrics || (r.instrumental && wantsInst))
+    .map(r => {
+      const close = Math.abs(r.duration - song.duration) <= 4;
+      const tOk = overlap(tk, keys(r.trackName));
+      const rk = keys(r.artistName);
+      const aOk = !ak.length || overlap(ak, rk) || rk.some(k => k.length >= 2 && titleN.includes(k));
+      // 가수가 다른 같은 제목 노래보다, 가수가 맞고 길이만 다른 기록(영상 앞뒤가 긴 뮤직비디오)이 낫다.
+      const tier = tOk && aOk && close ? 0 : tOk && aOk ? 1 : tOk && close ? 2 : aOk && close ? 3 : 9;
+      const variant = VARIANT.test(`${r.trackName} ${r.albumName ?? ""}`) && !VARIANT.test(song.title) ? 1 : 0;
+      return { r, close, tier, variant };
+    })
+    .filter(c => c.tier < 9)
+    .sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        a.variant - b.variant ||
+        Number(!!b.r.syncedLyrics) - Number(!!a.r.syncedLyrics) ||
+        Math.abs(a.r.duration - song.duration) - Math.abs(b.r.duration - song.duration),
+    );
+  return cands.length ? { doc: toDoc(cands[0].r, !cands[0].close), tier: cands[0].tier } : null;
+}
+
+/** 찾는 방법을 고치면 올린다. 예전 방법으로 못 찾았거나 자동으로 고른 가사는 한 번 다시 찾아본다. */
+const LOOKUP_V = 2;
+
+export async function lookup(song: Song): Promise<LyricsDoc> {
   const { track, artist } = guessTrack(song);
   const bare = (x: string) => x.replace(/\s*\([^)]*\)/g, "").trim() || x;
   const inner = track.match(/\(([^)]+)\)/)?.[1]?.trim();
+  const artistAlt = artist.match(/\(([^)]+)\)/)?.[1]?.trim();
   const tries: { [k: string]: string }[] = [];
   if (artist) tries.push({ track_name: bare(track), artist_name: bare(artist) });
   tries.push({ q: artist ? `${bare(track)} ${bare(artist)}` : track });
+  if (artistAlt) tries.push({ q: `${bare(track)} ${artistAlt}` });
   tries.push({ track_name: bare(track) });
   if (inner) tries.push({ track_name: inner });
   const seen = new Set<string>();
+  let best: { doc: LyricsDoc; tier: number } | null = null;
   for (const p of tries) {
     const key = JSON.stringify(p);
     if (seen.has(key)) continue;
     seen.add(key);
-    const doc = pick(await search(p), song, track, artist);
-    if (doc) return doc;
+    const got = pick(await search(p), song, track, artist);
+    if (got && (!best || got.tier < best.tier)) best = got;
+    if (best?.tier === 0) break;
   }
-  return { status: "none", at: Date.now() };
+  return best ? { ...best.doc, v: LOOKUP_V } : { status: "none", at: Date.now(), v: LOOKUP_V };
 }
 
 // 화면이 여러 곳에서 같은 곡을 물어도 한 번만 찾는다.
@@ -209,7 +266,9 @@ export function ensureLyrics(song: Song, opts: { refresh?: boolean } = {}): Prom
     let doc: LyricsDoc = { status: "unknown" };
     if (!opts.refresh) {
       doc = await api<LyricsDoc>(`/api/songs/${song.id}/lyrics`).catch(() => ({ status: "unknown" }) as LyricsDoc);
-      const stale = doc.status === "none" && Date.now() - (doc.at ?? 0) > RETRY_NONE;
+      const stale =
+        (doc.status === "none" && Date.now() - (doc.at ?? 0) > RETRY_NONE) ||
+        (doc.status !== "unknown" && !doc.manual && (doc.v ?? 1) < LOOKUP_V);
       if (doc.status !== "unknown" && !stale) {
         cache.set(song.id, doc);
         subs.forEach(f => f(song.id));
@@ -217,7 +276,10 @@ export function ensureLyrics(song: Song, opts: { refresh?: boolean } = {}): Prom
       }
     }
     try {
-      const found = await lookup(song);
+      let found = await lookup(song);
+      // 다시 찾았는데 못 찾으면 예전 가사를 그대로 두고 판만 올린다(시간 맞춤도 지킨다).
+      if (found.status === "none" && doc.status === "found") found = { ...doc, v: LOOKUP_V };
+      else if (found.status === "found" && doc.status === "found" && doc.source?.id === found.source?.id) found = { ...found, offset: doc.offset };
       await saveLyrics(song.id, found);
       return found;
     } catch {

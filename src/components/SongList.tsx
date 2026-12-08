@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Download, Flag, ExternalLink, FolderInput, FolderOpen, GripVertical, ListEnd, ListMinus, ListPlus, Pencil, Play, Search, Shuffle, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, FileAudio, Flag, ExternalLink, FolderInput, FolderOpen, GripVertical, ListEnd, ListMinus, ListPlus, Pencil, Play, Search, Shuffle, Trash2, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { clock, fileSize, josa } from "../lib/format";
 import { useLibrary } from "../lib/library";
@@ -112,6 +112,7 @@ export function SongList({ songs, label, playlist, showCategory = true, empty, t
       { label: "재생목록에 담기", icon: <ListPlus size={16} />, onSelect: () => void act.addToPlaylist([s.id]) },
       { label: "카테고리 옮기기", icon: <FolderInput size={16} />, onSelect: () => void act.moveToCategory([s.id], s.categoryId) },
       { label: "정보 고치기", icon: <Pencil size={16} />, onSelect: () => void act.edit(s) },
+      ...(s.format === "mp3" || s.format === "wav" ? [] : [{ label: "MP3로 바꾸기", icon: <FileAudio size={16} />, disabled: s.missing, onSelect: () => void act.toMp3([s]) }]),
     ];
     if (playlist) {
       items.push(
@@ -262,6 +263,9 @@ export function SongList({ songs, label, playlist, showCategory = true, empty, t
           {remote && <BarButton icon={<Download size={15} />} onClick={() => void act.save(shown.filter(s => picked.has(s.id)))}>휴대폰에 저장</BarButton>}
           <BarButton icon={<ListPlus size={15} />} onClick={() => void act.addToPlaylist(selectedIds)}>재생목록에 담기</BarButton>
           <BarButton icon={<FolderInput size={15} />} onClick={() => void act.moveToCategory(selectedIds)}>카테고리 옮기기</BarButton>
+          {selected.some(s => s.format !== "mp3" && s.format !== "wav") && (
+            <BarButton icon={<FileAudio size={15} />} onClick={() => void act.toMp3(selected)}>MP3로 바꾸기</BarButton>
+          )}
           {playlist && (
             <BarButton
               icon={<ListMinus size={15} />}

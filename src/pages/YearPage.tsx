@@ -167,7 +167,7 @@ export default function YearPage() {
           <Kicker>{year}년, 사운드박스와 함께한 시간</Kicker>
           <Big>{h ? `${h}시간 ${m}분` : `${m}분`}</Big>
           <p className="max-w-sm text-deck-mute">
-            노래 <b className="text-on-ink">약 {Math.max(1, Math.round(r.total / r.avgLen)).toLocaleString()}곡</b> 분량이에요. {r.listenedDays}일 동안 {r.songCount.toLocaleString()}곡을 들었어요.
+            노래 <b className="text-white">약 {Math.max(1, Math.round(r.total / r.avgLen)).toLocaleString()}곡</b> 분량이에요. {r.listenedDays}일 동안 {r.songCount.toLocaleString()}곡을 들었어요.
           </p>
           <Headphones className="mt-4 text-brass-hi/30" size={96} strokeWidth={1.2} aria-hidden />
         </>
@@ -182,7 +182,7 @@ export default function YearPage() {
           <div className="flex items-center gap-4">
             <Cover song={first.song} className="size-24 shadow-xl ring-2 ring-brass-hi sm:size-28" dark />
             <div className="min-w-0 text-left">
-              <p className="line-clamp-2 text-2xl font-black tracking-tight text-on-ink sm:text-3xl">{first.song.title}</p>
+              <p className="line-clamp-2 text-2xl font-black tracking-tight text-white sm:text-3xl">{first.song.title}</p>
               <p className="truncate text-deck-mute">{first.song.artist}</p>
               <p className="mt-1 text-sm font-semibold text-brass-hi">
                 {durKo(first.sec)}
@@ -196,7 +196,7 @@ export default function YearPage() {
                 <li key={x.song.id} className="flex items-center gap-3 rounded-lg bg-black/15 px-3 py-1.5">
                   <span className="w-4 text-sm font-black text-brass-hi tabular-nums">{i + 2}</span>
                   <Cover song={x.song} className="size-8" dark />
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-on-ink">{x.song.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{x.song.title}</span>
                   <span className="shrink-0 text-xs text-deck-mute tabular-nums">{durKo(x.sec)}</span>
                 </li>
               ))}
@@ -210,13 +210,13 @@ export default function YearPage() {
       return (
         <>
           <Kicker>가장 자주 연 서랍</Kicker>
-          <p className="text-4xl font-black tracking-tight text-on-ink sm:text-5xl">{best?.name ?? "—"}</p>
+          <p className="text-4xl font-black tracking-tight text-white sm:text-5xl">{best?.name ?? "—"}</p>
           {best && <p className="text-brass-hi">들은 시간의 {Math.round(best.pct * 100)}%가 이 카테고리였어요</p>}
           <ul className="mt-3 w-full max-w-sm space-y-2.5 text-left">
             {r.catList.slice(0, 5).map((c, i) => (
               <li key={c.id || "none"}>
                 <div className="flex justify-between text-sm">
-                  <span className="font-semibold text-on-ink">{c.name}</span>
+                  <span className="font-semibold text-white">{c.name}</span>
                   <span className="text-deck-mute tabular-nums">{Math.round(c.pct * 100)}%</span>
                 </div>
                 <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-black/25">
@@ -235,7 +235,7 @@ export default function YearPage() {
       return (
         <>
           <Kicker>가장 많이 들은 달</Kicker>
-          <p className="text-4xl font-black tracking-tight text-on-ink sm:text-5xl">{r.bestMonth + 1}월</p>
+          <p className="text-4xl font-black tracking-tight text-white sm:text-5xl">{r.bestMonth + 1}월</p>
           <p className="text-brass-hi">{durKo(r.months[r.bestMonth])} 들었어요</p>
           <div className="mt-3 flex h-32 w-full max-w-sm items-end gap-1" role="img" aria-label={`달마다 들은 시간, 가장 많은 달은 ${r.bestMonth + 1}월`}>
             {r.months.map((v, i) => (
@@ -250,7 +250,7 @@ export default function YearPage() {
           </div>
           {bdDate && (
             <p className="mt-2 max-w-sm text-sm text-deck-mute">
-              하루 중에선 <b className="text-on-ink">{fmtDay(bd)} {WD[bdDate.getDay()]}요일</b>에 가장 많이, {durKo(data!.days[bd])} 들었어요.
+              하루 중에선 <b className="text-white">{fmtDay(bd)} {WD[bdDate.getDay()]}요일</b>에 가장 많이, {durKo(data!.days[bd])} 들었어요.
             </p>
           )}
         </>
@@ -263,9 +263,9 @@ export default function YearPage() {
         <>
           <Kicker>당신은</Kicker>
           <M.Icon className="text-brass-hi" size={44} aria-hidden />
-          <p className="text-4xl font-black tracking-tight text-on-ink sm:text-5xl">{M.name}</p>
+          <p className="text-4xl font-black tracking-tight text-white sm:text-5xl">{M.name}</p>
           <p className="max-w-sm text-deck-mute">
-            {M.note}. 가장 많이 들은 때는 <b className="text-on-ink">{r.peakHour}시</b>, 요일로는 <b className="text-on-ink">{WD[r.bestWd]}요일</b>이에요.
+            {M.note}. 가장 많이 들은 때는 <b className="text-white">{r.peakHour}시</b>, 요일로는 <b className="text-white">{WD[r.bestWd]}요일</b>이에요.
           </p>
           <div className="mt-3 flex h-20 w-full max-w-sm items-end gap-[3px]" role="img" aria-label={`시간대별 들은 시간, 가장 많은 때는 ${r.peakHour}시`}>
             {data!.hours.map((v, h) => (
@@ -301,11 +301,11 @@ export default function YearPage() {
           <div className="mt-4 grid w-full max-w-sm grid-cols-2 gap-2 text-left">
             <div className="rounded-lg bg-black/15 px-3 py-2.5">
               <p className="text-xs text-deck-mute">들은 날</p>
-              <p className="text-xl font-black text-on-ink">{r.listenedDays}일</p>
+              <p className="text-xl font-black text-white">{r.listenedDays}일</p>
             </div>
             <div className="rounded-lg bg-black/15 px-3 py-2.5">
               <p className="text-xs text-deck-mute">올해 새로 받은 노래</p>
-              <p className="text-xl font-black text-on-ink">{r.added.toLocaleString()}곡</p>
+              <p className="text-xl font-black text-white">{r.added.toLocaleString()}곡</p>
             </div>
           </div>
         </>
@@ -327,7 +327,7 @@ export default function YearPage() {
           ].map(([a, b]) => (
             <div key={a} className="min-w-0 rounded-lg bg-black/15 px-3 py-2.5">
               <p className="text-xs text-deck-mute">{a}</p>
-              <p className="truncate font-black text-on-ink">{b}</p>
+              <p className="truncate font-black text-white">{b}</p>
             </div>
           ))}
         </div>
@@ -340,7 +340,7 @@ export default function YearPage() {
             type="button"
             onClick={saveTop}
             disabled={!topIds.length || saving}
-            className="flex h-10 items-center gap-2 rounded-full border border-deck-mute/40 px-4 text-sm font-semibold text-on-ink hover:border-brass-hi hover:text-brass-hi disabled:opacity-40"
+            className="flex h-10 items-center gap-2 rounded-full border border-deck-mute/40 px-4 text-sm font-semibold text-white hover:border-brass-hi hover:text-brass-hi disabled:opacity-40"
           >
             {saving ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <ListPlus size={16} aria-hidden />}
             재생목록으로 저장
@@ -396,7 +396,7 @@ export default function YearPage() {
           role="group"
           aria-roledescription="넘겨 보는 카드"
           aria-label={`${year}년 결산 ${slide + 1}/${n}`}
-          className="year-card relative mx-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl text-on-ink shadow-xl outline-none ring-1 ring-black/10 focus-visible:ring-2 focus-visible:ring-brass-hi"
+          className="year-card relative mx-auto flex w-full max-w-xl flex-col overflow-hidden rounded-2xl text-white shadow-xl outline-none ring-1 ring-black/10 focus-visible:ring-2 focus-visible:ring-brass-hi"
         >
           <div className="flex gap-1.5 px-5 pt-4" aria-hidden>
             {slides.map((s, i) => (
@@ -419,7 +419,7 @@ export default function YearPage() {
           </div>
 
           <div className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
-            <button type="button" onClick={() => go(-1)} disabled={slide === 0} className="flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-deck-mute hover:text-on-ink disabled:opacity-30">
+            <button type="button" onClick={() => go(-1)} disabled={slide === 0} className="flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-deck-mute hover:text-white disabled:opacity-30">
               <ChevronLeft size={18} aria-hidden /> 이전
             </button>
             {slide < n - 1 ? (
@@ -427,7 +427,7 @@ export default function YearPage() {
                 다음 <ChevronRight size={18} aria-hidden />
               </button>
             ) : (
-              <button type="button" onClick={() => setSlide(0)} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-deck-mute hover:text-on-ink">
+              <button type="button" onClick={() => setSlide(0)} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-deck-mute hover:text-white">
                 <Sparkles size={16} aria-hidden /> 처음부터
               </button>
             )}

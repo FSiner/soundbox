@@ -14,7 +14,7 @@ const NEW = "__new__";
 
 // 곡 하나 또는 여러 곡에 쓰는 동작: 재생목록에 담기, 카테고리 옮기기, 정보 고치기, 지우기, 휴대폰에 저장.
 export function useSongActions() {
-  const { lib, createPlaylist, addToPlaylist, createCategory, moveSongs, deleteSongs, updateSong, notify } = useLibrary();
+  const { lib, createPlaylist, addToPlaylist, createCategory, moveSongs, deleteSongs, updateSong, notify, refresh } = useLibrary();
   const dialogs = useDialogs();
   const player = usePlayer();
   const oops = (e: unknown) => notify((e as Error).message, "error");
@@ -88,6 +88,37 @@ export function useSongActions() {
       try {
         await updateSong(s.id, { title: v.title, artist: v.artist });
         notify("노래 정보를 저장했어요.");
+      } catch (e) {
+        oops(e);
+      }
+    },
+
+    /** 원본(Opus·AAC)으로 받은 곡을 인터넷 없이 MP3 320kbps 로 바꾼다. */
+    toMp3: async (songs: Song[]) => {
+      const list = songs.filter(s => s.format !== "mp3" && s.format !== "wav" && !s.missing);
+      if (!list.length) {
+        notify(songs.length > 1 ? "고른 노래는 모두 이미 MP3예요." : "이미 MP3예요.");
+        return;
+      }
+      const one = list.length === 1;
+      const ok = await dialogs.confirm({
+        title: one ? "MP3로 바꿀까요?" : `${list.length}곡을 MP3로 바꿀까요?`,
+        body: `${one ? `'${list[0].title}'${josa(list[0].title, "을", "를")}` : "원본 파일을"} 이 PC에서 MP3 320kbps로 바꿔요. 인터넷은 필요 없고, 휴대폰·차·음악 앱 어디서나 열려요. 파일은 조금 커지고 소리는 귀로 구분하기 어려울 만큼 같아요.`,
+        confirm: "MP3로 바꾸기",
+      });
+      if (!ok) return;
+      try {
+        await api("/api/convert", { method: "POST", body: { ids: list.map(s => s.id) } });
+        notify(one ? `'${list[0].title}'${josa(list[0].title, "을", "를")} MP3로 바꾸는 중이에요.` : `${list.length}곡을 MP3로 바꾸는 중이에요.`);
+        for (;;) {
+          await new Promise(r => setTimeout(r, 1000));
+          const st = await api<{ running: boolean; total: number; done: number; failed: number; error: string }>("/api/convert");
+          if (st.running) continue;
+          await refresh();
+          if (st.failed) notify(st.error || `${st.failed}곡은 바꾸지 못했어요.`, "error");
+          else notify(st.total > 1 ? `${st.total}곡을 MP3로 바꿨어요.` : "MP3로 바꿨어요.");
+          return;
+        }
       } catch (e) {
         oops(e);
       }

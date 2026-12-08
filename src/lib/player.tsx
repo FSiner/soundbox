@@ -131,7 +131,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const s0 = startOf(id);
       if (s0 > 0) pendingStart.current.set(d, s0);
       else pendingStart.current.delete(d);
-      d.src = `/media/song/${id}`;
+      // 파일 이름을 붙여 두면 듣는 도중 MP3 로 바뀌어도 처음 열었던 파일을 끝까지 받는다.
+      const file = live.current.songById.get(id)?.file;
+      d.src = `/media/song/${id}${file ? `?f=${encodeURIComponent(file)}` : ""}`;
       return s0;
     },
     [decks, startOf],

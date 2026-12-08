@@ -24,6 +24,7 @@ type App struct {
 	login     *Login
 	wake      *Wake
 	listen    *Listening
+	conv      converter
 	phoneHost string
 	mux       *http.ServeMux
 	loudKick  chan struct{}

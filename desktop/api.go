@@ -32,6 +32,8 @@ func (a *App) routes() *http.ServeMux {
 	m.HandleFunc("DELETE /api/playlists/{id}", a.deletePlaylist)
 	m.HandleFunc("PATCH /api/songs/{id}", a.updateSong)
 	m.HandleFunc("DELETE /api/songs/{id}", a.deleteSong)
+	m.HandleFunc("GET /api/convert", a.getConvert)
+	m.HandleFunc("POST /api/convert", a.startConvert)
 	m.HandleFunc("GET /api/songs/{id}/lyrics", a.getLyrics)
 	m.HandleFunc("PUT /api/songs/{id}/lyrics", a.putLyrics)
 	m.HandleFunc("DELETE /api/songs/{id}/lyrics", a.deleteLyrics)
@@ -478,6 +480,13 @@ func (a *App) serveSong(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	// 듣는 도중 MP3 로 바뀐 곡은 재생기가 처음 열었던 파일(f)을 끝까지 준다.
+	if f := r.URL.Query().Get("f"); f != "" && f != s.File {
+		if p, ok := a.conv.retiredFile(f); ok {
+			a.serveFile(w, r, p, "no-cache")
+			return
+		}
 	}
 	a.serveFile(w, r, filepath.Join(a.paths.Songs, s.File), "no-cache")
 }
